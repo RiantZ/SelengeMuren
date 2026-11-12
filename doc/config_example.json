@@ -48,6 +48,14 @@
         //Output directory for the binary log files. A per-run subdirectory
         //(process name + pid + UTC timestamp) is created inside it. Required for the "file.bin" sink.
         "OutDir": "./mySubDir/myLogDir",
+        //Compression of the data file (*.p8dat -> *.p8dat.zst), needs a build with P8_ENABLE_ZSTD:
+        //* none - default
+        //* zstd - one zstd frame, `zstd -d` gives the plain *.p8dat
+        "Compression": "none",
+        //zstd level 1..19, default 3
+        "CompressionLevel": 3,
+        //zstd threads 0..64, default 4; 0 - compress in the p8 worker thread
+        "CompressionThreads": 4,
         //Rolling type:
         //* Xmb     - rolling every X megabytes, for example 10MB
         //* Xhr     - rolling every X hours, for example 24HR, max = 1000HR

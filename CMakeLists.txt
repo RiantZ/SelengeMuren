@@ -18,6 +18,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # CMakePresets.json) or -DP8_ENABLE_TRACY=ON.
 option(P8_ENABLE_TRACY "Enable Tracy profiler instrumentation" OFF)
 
+# zstd compression of the file.bin sink data. OFF by default: zstd is not fetched, compiled or linked.
+option(P8_ENABLE_ZSTD "Enable zstd compression of the file.bin sink" OFF)
+
 include(CheckCXXCompilerFlag)
 include(CheckCCompilerFlag)
 

@@ -87,6 +87,42 @@ else()
     message(STATUS "p8: Tracy profiler disabled (default)")
 endif()
 
+# zstd -- optional compression of the file.bin sink, controlled by P8_ENABLE_ZSTD (OFF by default).
+# p8_zstd always exists; when OFF it is empty and zstd is not fetched, compiled or linked.
+add_library(p8_zstd INTERFACE)
+add_library(p8::zstd ALIAS p8_zstd)
+
+if(P8_ENABLE_ZSTD)
+    set(ZSTD_BUILD_PROGRAMS      OFF CACHE BOOL "" FORCE)
+    set(ZSTD_BUILD_TESTS         OFF CACHE BOOL "" FORCE)
+    set(ZSTD_BUILD_SHARED        OFF CACHE BOOL "" FORCE)
+    set(ZSTD_BUILD_STATIC        ON  CACHE BOOL "" FORCE)
+    set(ZSTD_BUILD_DICTBUILDER   OFF CACHE BOOL "" FORCE)
+    set(ZSTD_MULTITHREAD_SUPPORT ON  CACHE BOOL "" FORCE)
+    set(ZSTD_LEGACY_SUPPORT      OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(
+        zstd
+        GIT_REPOSITORY https://github.com/facebook/zstd.git
+        GIT_TAG        v1.5.7
+        SOURCE_SUBDIR  build/cmake
+        SYSTEM
+    )
+    FetchContent_MakeAvailable(zstd)
+
+    # third-party sources: no -Wall -Werror (or /W4 /WX) from the project
+    if(MSVC)
+        target_compile_options(libzstd_static PRIVATE /w)
+    else()
+        target_compile_options(libzstd_static PRIVATE -w)
+    endif()
+
+    target_link_libraries(p8_zstd INTERFACE libzstd_static)
+    target_compile_definitions(p8_zstd INTERFACE P8_ENABLE_ZSTD)
+    message(STATUS "p8: zstd compression ENABLED (v1.5.7)")
+else()
+    message(STATUS "p8: zstd compression disabled (default)")
+endif()
+
 if(NOT IS_SYMLINK "${CMAKE_CURRENT_SOURCE_DIR}/kit")
     file(CREATE_LINK
         ${kit_SOURCE_DIR}
