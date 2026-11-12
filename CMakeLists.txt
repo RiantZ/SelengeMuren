@@ -21,6 +21,9 @@ option(P8_ENABLE_TRACY "Enable Tracy profiler instrumentation" OFF)
 # zstd compression of the file.bin sink data. OFF by default: zstd is not fetched, compiled or linked.
 option(P8_ENABLE_ZSTD "Enable zstd compression of the file.bin sink" OFF)
 
+# Competitor benchmarks (tests/competitors) instead of the regression tests, so p8 is built without P8_TESTING.
+option(P8_BUILD_COMPETITORS "Build the competitor benchmarks instead of the regression tests" OFF)
+
 include(CheckCXXCompilerFlag)
 include(CheckCCompilerFlag)
 
@@ -117,5 +120,9 @@ add_subdirectory(doc)
 add_subdirectory(api)
 add_subdirectory(dep)
 add_subdirectory(engine)
-add_subdirectory(tests/regression)
+if(P8_BUILD_COMPETITORS)
+    add_subdirectory(tests/competitors)
+else()
+    add_subdirectory(tests/regression)
+endif()
 add_subdirectory(examples)

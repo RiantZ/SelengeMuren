@@ -41,6 +41,28 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
     },
     {
+      "name": "macos-competitors",
+      "inherits": "macos",
+      "binaryDir": "${sourceDir}/_Build_mac_competitors",
+      "cacheVariables": {
+        "P8_BUILD_COMPETITORS": "ON",
+        "P8_ENABLE_ZSTD": "ON",
+        "CMAKE_C_FLAGS_RELEASE": "-O2 -DNDEBUG",
+        "CMAKE_CXX_FLAGS_RELEASE": "-O2 -DNDEBUG"
+      }
+    },
+    {
+      "name": "linux-competitors",
+      "inherits": "linux",
+      "binaryDir": "${sourceDir}/_Build_lnx_competitors",
+      "cacheVariables": {
+        "P8_BUILD_COMPETITORS": "ON",
+        "P8_ENABLE_ZSTD": "ON",
+        "CMAKE_C_FLAGS_RELEASE": "-O2 -DNDEBUG",
+        "CMAKE_CXX_FLAGS_RELEASE": "-O2 -DNDEBUG"
+      }
+    },
+    {
       "name": "windows-tracy",
       "inherits": "windows",
       "cacheVariables": { "P8_ENABLE_TRACY": "ON" }

@@ -1,0 +1,44 @@
+diff --git a/src/bq_log/log/appender/appender_file_base.cpp b/src/bq_log/log/appender/appender_file_base.cpp
+index b37487c6..ee453586 100644
+--- a/src/bq_log/log/appender/appender_file_base.cpp
++++ b/src/bq_log/log/appender/appender_file_base.cpp
+@@ -17,7 +17,14 @@
+ #include "bq_log/types/storage/log_storage.h"
+ #include "bq_log/utils/log_utils.h"
+ 
++#include <atomic>
++
+ namespace bq {
++    // bench: when set, file appenders count their output in bench_bytes_out and write only the file and segment
++    // headers (the binary appender reads them back), not the records
++    bool bench_discard_output = false;
++    std::atomic<uint64_t> bench_bytes_out { 0 };
++
+     static constexpr size_t CACHE_READ_DEFAULT_SIZE = 32 * 1024;
+     static constexpr size_t CACHE_WRITE_DEFAULT_SIZE = 64 * 1024;
+     static constexpr size_t CACHE_WRITE_MIN_SIZE = 64 * 1024;
+@@ -42,7 +49,13 @@ namespace bq {
+         }
+         size_t real_write_size = 0;
+         size_t need_write_size = static_cast<size_t>(cache_write_head_->cache_write_finished_cursor_);
+-        int32_t error_code = bq::platform::write_file(file_.platform_handle(), (const void*)cache_write_, need_write_size, real_write_size);
++        int32_t error_code = 0;
++        if (bench_discard_output) {
++            real_write_size = need_write_size;
++            bench_bytes_out.fetch_add(need_write_size, std::memory_order_relaxed);
++        } else {
++            error_code = bq::platform::write_file(file_.platform_handle(), (const void*)cache_write_, need_write_size, real_write_size);
++        }
+         if (real_write_size < need_write_size) {
+             memcpy(cache_write_, cache_write_ + static_cast<ptrdiff_t>(real_write_size), need_write_size - real_write_size);
+         }
+@@ -230,6 +243,9 @@ namespace bq {
+ 
+     size_t appender_file_base::direct_write(const void* data, size_t size, bq::file_manager::seek_option seek_opt, int64_t seek_offset)
+     {
++        if (bench_discard_output) {
++            bench_bytes_out.fetch_add(size, std::memory_order_relaxed);
++        }
+         size_t real_write_size = bq::file_manager::instance().write_file(file_, data, size, seek_opt, seek_offset);
+         bq::file_manager::instance().seek(file_, bq::file_manager::seek_option::end, static_cast<int64_t>(0));
+         current_file_size_ = bq::file_manager::instance().get_file_size(file_);

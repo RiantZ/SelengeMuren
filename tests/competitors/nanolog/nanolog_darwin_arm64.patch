@@ -1,0 +1,585 @@
+diff --git a/runtime/Config.h b/runtime/Config.h
+index 3ee6d87..fce2a90 100644
+--- a/runtime/Config.h
++++ b/runtime/Config.h
+@@ -19,6 +19,13 @@
+ #include <cassert>
+ #include <cstdint>
+ 
++#if !defined(O_NOATIME)
++#define O_NOATIME 0
++#endif
++#if !defined(O_DIRECT)
++#define O_DIRECT 0
++#endif
++
+ /**
+  * This file centralizes the Configuration Options that can be made to NanoLog
+  */
+@@ -28,17 +35,26 @@ namespace NanoLogConfig {
+     static const int FILE_PARAMS = O_APPEND|O_RDWR|O_CREAT|O_NOATIME|O_DSYNC;
+ 
+     // Location of the initial log file
+-    static const char DEFAULT_LOG_FILE[] = "./compressedLog";
++    // bench: no stray file in the working directory before setLogFile()
++    static const char DEFAULT_LOG_FILE[] = "/dev/null";
+ 
+     // Determines the byte size of the per-thread StagingBuffer that decouples
+     // the producer logging thread from the consumer background compression
+     // thread. This value should be large enough to handle bursts of activity.
++#if defined(NANOLOG_STAGING_BUFFER_SIZE)
++    static const uint32_t STAGING_BUFFER_SIZE = NANOLOG_STAGING_BUFFER_SIZE;
++#else
+     static const uint32_t STAGING_BUFFER_SIZE = 1<<20;
++#endif
+ 
+     // Determines the size of the output buffer used to store compressed log
+     // messages. It should be at least 8MB large to amortize disk seeks and
+     // shall not be smaller than STAGING_BUFFER_SIZE.
++#if defined(NANOLOG_OUTPUT_BUFFER_SIZE)
++    static const uint32_t OUTPUT_BUFFER_SIZE = NANOLOG_OUTPUT_BUFFER_SIZE;
++#else
+     static const uint32_t OUTPUT_BUFFER_SIZE = 1<<26;
++#endif
+ 
+     // This invariant must be true so that we can output at least one full
+     // StagingBuffer per output buffer.
+diff --git a/runtime/Cycles.h b/runtime/Cycles.h
+index 7fa8600..6f2669e 100644
+--- a/runtime/Cycles.h
++++ b/runtime/Cycles.h
+@@ -43,10 +43,16 @@ class Cycles {
+         if (mockTscValue)
+             return mockTscValue;
+ #endif
++#if defined(__aarch64__)
++        uint64_t val;
++        __asm__ __volatile__("mrs %0, cntvct_el0" : "=r" (val));
++        return val;
++#else
+         size_t lo, hi;
+         __asm__ __volatile__("rdtsc" : "=a" (lo), "=d" (hi));
+ //        __asm__ __volatile__("rdtscp" : "=a" (lo), "=d" (hi) : : "%rcx");
+         return (((uint64_t)hi << 32) | lo);
++#endif
+     }
+ 
+     static NANOLOG_ALWAYS_INLINE
+diff --git a/runtime/Fence.h b/runtime/Fence.h
+index f84eaea..042b9ff 100644
+--- a/runtime/Fence.h
++++ b/runtime/Fence.h
+@@ -35,7 +35,11 @@ class Fence {
+      */
+     static void inline lfence()
+     {
++        #if defined(__aarch64__)
++        __asm__ __volatile__("dmb ish" ::: "memory");
++#else
+         __asm__ __volatile__("lfence" ::: "memory");
++#endif
+     }
+ 
+     /**
+@@ -46,7 +50,11 @@ class Fence {
+      */
+     static void inline sfence()
+     {
++        #if defined(__aarch64__)
++        __asm__ __volatile__("dmb ish" ::: "memory");
++#else
+         __asm__ __volatile__("sfence" ::: "memory");
++#endif
+     }
+ 
+     /**
+diff --git a/runtime/Log.cc b/runtime/Log.cc
+index d941041..975ab40 100644
+--- a/runtime/Log.cc
++++ b/runtime/Log.cc
+@@ -15,7 +15,6 @@
+ 
+ #include <algorithm>
+ 
+-#include <bits/algorithmfwd.h>
+ #include <regex>
+ #include <vector>
+ 
+@@ -155,9 +154,11 @@ Log::Encoder::encodeNewDictionaryEntries(uint32_t& currentPosition,
+         StaticLogInfo &curr = allMetadata.at(currentPosition);
+         size_t filenameLength = strlen(curr.filename) + 1;
+         size_t formatLength = strlen(curr.formatString) + 1;
++        size_t functionLength = strlen(curr.functionName) + 1;
+         size_t nextDictSize = sizeof(CompressedLogInfo)
+                                     + filenameLength
+-                                    + formatLength;
++                                    + formatLength
++                                    + functionLength;
+ 
+         // Not enough space, break out!
+         if (nextDictSize >= static_cast<uint32_t>(endOfBuffer - writePos))
+@@ -170,10 +171,13 @@ Log::Encoder::encodeNewDictionaryEntries(uint32_t& currentPosition,
+         cli->linenum = curr.lineNum;
+         cli->filenameLength = static_cast<uint16_t>(filenameLength);
+         cli->formatStringLength = static_cast<uint16_t>(formatLength);
++        cli->functionNameLength = static_cast<uint16_t>(functionLength);
+ 
+         memcpy(writePos, curr.filename, filenameLength);
+         memcpy(writePos + filenameLength, curr.formatString, formatLength);
+-        writePos += filenameLength + formatLength;
++        memcpy(writePos + filenameLength + formatLength, curr.functionName,
++               functionLength);
++        writePos += filenameLength + formatLength + functionLength;
+         ++currentPosition;
+     }
+ 
+@@ -673,7 +677,8 @@ Log::Decoder::readDictionary(FILE *fd, bool flushOldDictionary) {
+ 
+         // Skip ahead
+         auto *fm = reinterpret_cast<FormatMetadata*>(endOfRawMetadata);
+-        endOfRawMetadata += sizeof(FormatMetadata) + fm->filenameLength;
++        endOfRawMetadata += sizeof(FormatMetadata) + fm->filenameLength
++                                                + fm->functionNameLength;
+ 
+         for (int i = 0; i < fm->numPrintFragments
+                         && newEnd >= endOfRawMetadata; ++i)
+@@ -824,6 +829,7 @@ getFormatType(std::string length, char specifier)
+  */
+ bool
+ Log::Decoder::createMicroCode(char **microCode,
++                                const char *functionName,
+                                 const char *formatString,
+                                 const char *filename,
+                                 uint32_t linenum,
+@@ -839,7 +845,9 @@ Log::Decoder::createMicroCode(char **microCode,
+     fm->logLevel = severity;
+     fm->lineNumber = linenum;
+     fm->filenameLength = static_cast<uint16_t>(strlen(filename) + 1);
++    fm->functionNameLength = static_cast<uint16_t>(strlen(functionName) + 1);
+     *microCode = stpcpy(*microCode, filename) + 1;
++    *microCode = stpcpy(*microCode, functionName) + 1;
+ 
+     fm->numNibbles = 0;
+     fm->numPrintFragments = 0;
+@@ -994,10 +1002,12 @@ Log::Decoder::readDictionaryFragment(FILE *fd) {
+     size_t bufferSize = 10*1024;
+     char filenameBuffer[bufferSize];
+     char formatBuffer[bufferSize];
++    char functionBuffer[bufferSize];
+ 
+     bool newBuffersAllocated = false;
+     char *filename = filenameBuffer;
+     char *format = formatBuffer;
++    char *function = functionBuffer;
+ 
+     DictionaryFragment df;
+     size_t bytesRead = fread(&df, 1, sizeof(DictionaryFragment), fd);
+@@ -1019,20 +1029,25 @@ Log::Decoder::readDictionaryFragment(FILE *fd) {
+         }
+ 
+         if (bufferSize < cli.filenameLength ||
+-            bufferSize < cli.formatStringLength)
++            bufferSize < cli.formatStringLength ||
++            bufferSize < cli.functionNameLength)
+         {
+             if (newBuffersAllocated) {
+                 free(filename);
+                 free(format);
+-                filename = format = nullptr;
++                free(function);
++                filename = format = function = nullptr;
+             }
+ 
+             newBuffersAllocated = true;
+-            bufferSize = 2*std::max(cli.filenameLength, cli.formatStringLength);
++            bufferSize = 2*std::max({cli.filenameLength, cli.formatStringLength,
++                                     cli.functionNameLength});
+             filename = static_cast<char*>(malloc(bufferSize));
+             format = static_cast<char*>(malloc(bufferSize));
++            function = static_cast<char*>(malloc(bufferSize));
+ 
+-            if (filename == nullptr || format == nullptr) {
++            if (filename == nullptr || format == nullptr ||
++                function == nullptr) {
+                 fprintf(stderr, "Internal Error: Could not allocate enough "
+                                "memory to store the filename/format strings "
+                                "in the dictionary. Tried to allocate %lu bytes "
+@@ -1047,10 +1062,12 @@ Log::Decoder::readDictionaryFragment(FILE *fd) {
+ 
+         newBytesRead += fread(filename, 1, cli.filenameLength, fd);
+         newBytesRead += fread(format, 1, cli.formatStringLength, fd);
++        newBytesRead += fread(function, 1, cli.functionNameLength, fd);
+         bytesRead += newBytesRead;
+ 
+         if (newBytesRead != sizeof(CompressedLogInfo)
+-                                + cli.filenameLength + cli.formatStringLength)
++                                + cli.filenameLength + cli.formatStringLength
++                                + cli.functionNameLength)
+         {
+             fprintf(stderr, "Could not read in a log's filename/"
+                             "format string\r\n");
+@@ -1060,6 +1077,7 @@ Log::Decoder::readDictionaryFragment(FILE *fd) {
+         fmtId2metadata.push_back(endOfRawMetadata);
+         fmtId2fmtString.push_back(format);
+         createMicroCode(&endOfRawMetadata,
++                            function,
+                             format,
+                             filename,
+                             cli.linenum,
+@@ -1069,6 +1087,7 @@ Log::Decoder::readDictionaryFragment(FILE *fd) {
+     if (newBuffersAllocated) {
+         free(filename);
+         free(format);
++        free(function);
+     }
+ 
+     return true;
+@@ -1407,17 +1426,19 @@ Log::Decoder::BufferFragment::decompressNextLogStatement(FILE *outputFd,
+                                             fmtId2metadata.at(nextLogId));
+ 
+         const char *filename = metadata->filename;
++        const char *function = metadata->filename + metadata->filenameLength;
+         const char *logLevel = logLevelNames[metadata->logLevel];
+ 
+         logArgs.reset(metadata, nextLogId, nextLogTimestamp);
+ 
+         // Output the context
+         if (outputFd) {
+-            fprintf(outputFd,"%s.%09.0lf %s:%u %s[%u]: "
++            fprintf(outputFd,"%s.%09.0lf %s:%u %s() %s[%u]: "
+                     , timeString
+                     , nanos
+                     , filename
+                     , metadata->lineNumber
++                    , function
+                     , logLevel
+                     , runtimeId);
+         }
+@@ -1426,7 +1447,8 @@ Log::Decoder::BufferFragment::decompressNextLogStatement(FILE *outputFd,
+         PrintFragment *pf = reinterpret_cast<PrintFragment*>(
+                 reinterpret_cast<char*>(metadata)
+                 + sizeof(FormatMetadata)
+-                + metadata->filenameLength);
++                + metadata->filenameLength
++                + metadata->functionNameLength);
+ 
+         Nibbler nb(readPos, metadata->numNibbles);
+         const char *nextStringArg = nb.getEndOfPackedArguments();
+diff --git a/runtime/Log.h b/runtime/Log.h
+index abf2873..806eda3 100644
+--- a/runtime/Log.h
++++ b/runtime/Log.h
+@@ -132,7 +132,8 @@ struct StaticLogInfo {
+                       const char* fmtString,
+                       const int numParams,
+                       const int numNibbles,
+-                      const ParamType* paramTypes)
++                      const ParamType* paramTypes,
++                      const char* functionName = "")
+             : compressionFunction(compress)
+             , filename(filename)
+             , lineNum(lineNum)
+@@ -141,6 +142,7 @@ struct StaticLogInfo {
+             , numParams(numParams)
+             , numNibbles(numNibbles)
+             , paramTypes(paramTypes)
++            , functionName(functionName)
+     { }
+ 
+     // Stores the compression function to be used on the log's dynamic arguments
+@@ -168,6 +170,9 @@ struct StaticLogInfo {
+     // argument list starting at 0) to parameter type as inferred from the
+     // printf log message invocation
+     const ParamType* paramTypes;
++
++    // Function in which the log invocation is invoked (__func__)
++    const char *functionName;
+ };
+ 
+ namespace Log {
+@@ -373,6 +378,9 @@ namespace Log {
+         // Length of the format string that is associated with this log
+         // invocation and comes after filename.
+         uint16_t formatStringLength;
++
++        // Length of the function name that comes after the format string.
++        uint16_t functionNameLength;
+     };
+     NANOLOG_PACK_POP
+ 
+@@ -399,7 +407,12 @@ namespace Log {
+         // Number of bytes in filename[] (including the null character)
+         uint16_t filenameLength;
+ 
+-        // Filename for the original source file containing the LOG statement
++        // Number of bytes of the function name that follows filename[]
++        // (including the null character)
++        uint16_t functionNameLength;
++
++        // Filename for the original source file containing the LOG statement,
++        // followed by the function name
+         char filename[];
+     };
+     NANOLOG_PACK_POP
+@@ -935,6 +948,7 @@ namespace Log {
+                                 void (*aggregationFn)(const char*,...)=nullptr);
+ 
+         static bool createMicroCode(char **microCode,
++                                     const char *functionName,
+                                      const char *formatString,
+                                      const char *filename,
+                                      uint32_t linenum,
+diff --git a/runtime/NanoLog.cc b/runtime/NanoLog.cc
+index 00e5b80..7205543 100644
+--- a/runtime/NanoLog.cc
++++ b/runtime/NanoLog.cc
+@@ -46,6 +46,14 @@ namespace NanoLog {
+         RuntimeLogger::sync();
+     }
+ 
++    void setDiscardOutput(bool discard) {
++        RuntimeLogger::setDiscardOutput(discard);
++    }
++
++    uint64_t getBytesWritten() {
++        return RuntimeLogger::getBytesWritten();
++    }
++
+     int getCoreIdOfBackgroundThread() {
+         return RuntimeLogger::getCoreIdOfBackgroundThread();
+     }
+diff --git a/runtime/NanoLog.h b/runtime/NanoLog.h
+index deda154..aec7994 100644
+--- a/runtime/NanoLog.h
++++ b/runtime/NanoLog.h
+@@ -104,6 +104,17 @@ LogLevel getLogLevel();
+  */
+ void sync();
+ 
++/**
++ * Bench only: encode and count the output (see getBytesWritten) but do not
++ * write it. Call before the first log statement.
++ */
++void setDiscardOutput(bool discard);
++
++/**
++ * Bytes given to the output file so far, padding included; call after sync().
++ */
++uint64_t getBytesWritten();
++
+ // Debugging API
+ 
+ /**
+diff --git a/runtime/NanoLogCpp17.h b/runtime/NanoLogCpp17.h
+index ffb063e..22bf5de 100644
+--- a/runtime/NanoLogCpp17.h
++++ b/runtime/NanoLogCpp17.h
+@@ -995,6 +995,7 @@ template<long unsigned int N, int M, typename... Ts>
+ inline void
+ log(int &logId,
+     const char *filename,
++    const char *function,
+     const int linenum,
+     const LogLevel severity,
+     const char (&format)[M],
+@@ -1014,7 +1015,8 @@ log(int &logId,
+                         format,
+                         sizeof...(Ts),
+                         numNibbles,
+-                        array);
++                        array,
++                        function);
+ 
+         RuntimeLogger::registerInvocationSite(info, logId);
+     }
+@@ -1092,7 +1094,7 @@ checkFormat(NANOLOG_PRINTF_FORMAT const char *, ...) {}
+      * evaluate for cases like '++i'.*/ \
+     if (false) { NanoLogInternal::checkFormat(format, ##__VA_ARGS__); } /*NOLINT(cppcoreguidelines-pro-type-vararg, hicpp-vararg)*/\
+     \
+-    NanoLogInternal::log(logId, __FILE__, __LINE__, NanoLog::severity, format, \
++    NanoLogInternal::log(logId, __FILE__, __func__, __LINE__, NanoLog::severity, format, \
+                             numNibbles, paramTypes, ##__VA_ARGS__); \
+ } while(0)
+ } /* Namespace NanoLogInternal */
+diff --git a/runtime/Packer.h b/runtime/Packer.h
+index b936afa..3eabbfa 100644
+--- a/runtime/Packer.h
++++ b/runtime/Packer.h
+@@ -162,8 +162,14 @@ pack(char **buffer, int64_t val)
+ 
+ //TODO(syang0) we should measure the performance of doing it this way
+ // vs taking both the negated and non-negated versions and encoding the smaller
++#if defined(__APPLE__)
++// int64_t is long long here, so the distinct 64-bit type is long
++inline int
++pack(char **buffer, long int val)
++#else
+ inline int
+ pack(char **buffer, long long int val)
++#endif
+ {
+     if (val >= 0 || val <= int64_t(-(1LL<<56)))
+         return pack<uint64_t>(buffer, static_cast<uint64_t>(val));
+diff --git a/runtime/RuntimeLogger.cc b/runtime/RuntimeLogger.cc
+index 56b7c0f..08da970 100644
+--- a/runtime/RuntimeLogger.cc
++++ b/runtime/RuntimeLogger.cc
+@@ -61,6 +61,7 @@ RuntimeLogger::RuntimeLogger()
+         , cyclesDiskIO_upperBound(0)
+         , totalBytesRead(0)
+         , totalBytesWritten(0)
++        , discardOutput(false)
+         , padBytesWritten(0)
+         , logsProcessed(0)
+         , numAioWritesCompleted(0)
+@@ -143,7 +144,11 @@ RuntimeLogger::getStats() {
+     char buffer[1024];
+     // Leaks abstraction, but basically flush so we get all the time
+     uint64_t start = PerfUtils::Cycles::rdtsc();
++#if defined(__APPLE__)
++    fsync(nanoLogSingleton.outputFd);
++#else
+     fdatasync(nanoLogSingleton.outputFd);
++#endif
+     uint64_t stop = PerfUtils::Cycles::rdtsc();
+     nanoLogSingleton.cyclesDiskIO_upperBound += (stop - start);
+ 
+@@ -383,7 +388,9 @@ RuntimeLogger::compressionThreadMain() {
+     while (!compressionThreadShouldExit || encoder.getEncodedBytes() > 0
+                                         || hasOutstandingOperation)
+     {
++#if defined(__linux__)
+         coreId = sched_getcpu();
++#endif
+ 
+         // Indicates how many bytes we have consumed from the StagingBuffers
+         // in a single iteration of the while above. A value of 0 means we
+@@ -612,10 +619,12 @@ RuntimeLogger::compressionThreadMain() {
+         totalBytesWritten += bytesToWrite;
+ 
+         cyclesAtLastAIOStart = PerfUtils::Cycles::rdtsc();
+-        if (aio_write(&aioCb) == -1)
+-            fprintf(stderr, "Error at aio_write(): %s\n", strerror(errno));
++        if (!discardOutput) {
++            if (aio_write(&aioCb) == -1)
++                fprintf(stderr, "Error at aio_write(): %s\n", strerror(errno));
+ 
+-        hasOutstandingOperation = true;
++            hasOutstandingOperation = true;
++        }
+ 
+         // Swap buffers
+         encoder.swapBuffer(outputDoubleBuffer,
+@@ -725,7 +734,10 @@ RuntimeLogger::sync() {
+     std::unique_lock<std::mutex> lock(nanoLogSingleton.condMutex);
+     nanoLogSingleton.syncStatus = SYNC_REQUESTED;
+     nanoLogSingleton.workAdded.notify_all();
+-    nanoLogSingleton.hintSyncCompleted.wait(lock);
++    // predicate: a spurious wakeup must not end the sync early
++    nanoLogSingleton.hintSyncCompleted.wait(lock, [] {
++        return nanoLogSingleton.syncStatus == SYNC_COMPLETED;
++    });
+ }
+ 
+ /**
+@@ -827,6 +839,7 @@ char *
+ RuntimeLogger::StagingBuffer::peek(uint64_t *bytesAvailable) {
+     // Save a consistent copy of producerPos
+     char *cachedProducerPos = producerPos;
++    Fence::lfence(); // weak memory models: data loads must not pass this load
+ 
+     if (cachedProducerPos < consumerPos) {
+         Fence::lfence(); // Prevent reading new producerPos but old endOf...
+diff --git a/runtime/RuntimeLogger.h b/runtime/RuntimeLogger.h
+index 03ba2b9..595baa9 100644
+--- a/runtime/RuntimeLogger.h
++++ b/runtime/RuntimeLogger.h
+@@ -129,6 +129,15 @@ using namespace NanoLog;
+         static void setLogLevel(LogLevel logLevel);
+         static void sync();
+ 
++        // bench: set before the first log statement
++        static inline void setDiscardOutput(bool discard) {
++            nanoLogSingleton.discardOutput = discard;
++        }
++
++        static inline uint64_t getBytesWritten() {
++            return nanoLogSingleton.totalBytesWritten;
++        }
++
+         static inline LogLevel getLogLevel() {
+             return nanoLogSingleton.currentLogLevel;
+         }
+@@ -280,6 +289,9 @@ using namespace NanoLog;
+         // Metric: Number of bytes written to the output file (includes padding)
+         uint64_t totalBytesWritten;
+ 
++        // bench: the output is counted in totalBytesWritten but not written
++        bool discardOutput;
++
+         // Metric: Number of pad bytes written to round the file to the nearest
+         // 512B
+         uint64_t padBytesWritten;
+diff --git a/runtime/Util.h b/runtime/Util.h
+index 87a1350..a63e0dd 100644
+--- a/runtime/Util.h
++++ b/runtime/Util.h
+@@ -22,6 +22,7 @@
+ #include <cassert>
+ #include <sys/syscall.h>
+ #include <unistd.h>
++#include <pthread.h>
+ #include <sys/ioctl.h>
+ #include <cstdio>
+ #include <cstdlib>
+@@ -64,9 +65,14 @@ static
+ uint64_t FORCE_INLINE
+ rdpmc(int ecx)
+ {
++#if defined(__x86_64__)
+     unsigned int a, d;
+     __asm __volatile("rdpmc" : "=a"(a), "=d"(d) : "c"(ecx));
+     return ((uint64_t)a) | (((uint64_t)d) << 32);
++#else
++    (void)ecx;
++    return 0;
++#endif
+ }
+ 
+ /**
+@@ -79,9 +85,16 @@ static
+ pid_t FORCE_INLINE
+ gettid()
+ {
++#if defined(__APPLE__)
++    uint64_t tid = 0;
++    pthread_threadid_np(NULL, &tid);
++    return static_cast<pid_t>(tid);
++#else
+     return static_cast<pid_t>(syscall( __NR_gettid ));
++#endif
+ }
+ 
++#if defined(__linux__)
+ /**
+  * This function pins the currently executing thread onto the CPU Core with
+  * the id given in the argument.
+@@ -135,12 +148,18 @@ void setCpuAffinity(cpu_set_t cpuset) {
+  * misses) as well as before rdtsc instructions, to prevent time pollution from
+  * instructions supposed to be executing before the timer starts.
+  */
++#endif // __linux__
++
+ static FORCE_INLINE
+ void serialize() {
++#if defined(__x86_64__)
+     uint32_t eax, ebx, ecx, edx;
+     __asm volatile("cpuid"
+         : "=a" (eax), "=b" (ebx), "=c" (ecx), "=d" (edx)
+         : "a" (1U));
++#else
++    __asm volatile("isb" ::: "memory");
++#endif
+ }
+ 
+ 

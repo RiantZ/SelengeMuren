@@ -1,0 +1,39 @@
+diff --git a/fmtlog-inl.h b/fmtlog-inl.h
+index 6fa9317..85e599e 100644
+--- a/fmtlog-inl.h
++++ b/fmtlog-inl.h
+@@ -35,6 +35,7 @@ SOFTWARE.
+ #include <processthreadsapi.h>
+ #else
+ #include <sys/syscall.h>
++#include <pthread.h>
+ #include <unistd.h>
+ #endif
+ 
+@@ -290,6 +291,11 @@ public:
+     fmtlog::threadBuffer = new fmtlog::ThreadBuffer();
+ #ifdef _WIN32
+     uint32_t tid = static_cast<uint32_t>(::GetCurrentThreadId());
++#elif defined(__APPLE__)
++    // macOS has no SYS_gettid: the call fails and every thread printed 4294967295
++    uint64_t tid64 = 0;
++    pthread_threadid_np(nullptr, &tid64);
++    uint32_t tid = static_cast<uint32_t>(tid64);
+ #else
+     uint32_t tid = static_cast<uint32_t>(::syscall(SYS_gettid));
+ #endif
+diff --git a/fmtlog.h b/fmtlog.h
+index f6a0070..8a62c1e 100644
+--- a/fmtlog.h
++++ b/fmtlog.h
+@@ -280,6 +280,10 @@ public:
+       return __rdtsc();
+ #elif defined(__i386__) || defined(__x86_64__) || defined(__amd64__)
+       return __builtin_ia32_rdtsc();
++#elif defined(__aarch64__)
++      int64_t val;
++      __asm__ __volatile__("mrs %0, cntvct_el0" : "=r"(val));
++      return val;
+ #else
+       return rdsysns();
+ #endif
