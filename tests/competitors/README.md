@@ -38,6 +38,8 @@ Log throughput of p8 against other logging libraries, under one load and one del
   - p8 + zstd: the zstd memory (about 30 MB with 8 threads) is compression work memory, not counted.
 - Every report also prints the process memory: the peak RSS and its growth over the start of `main` (taken in
   `prepare_out_dir`, before the library starts). It covers the library, its threads and the 8 bench threads.
+- And the CPU time of the process from the start to the last flush: user and sys of every thread, the library's
+  own threads included; the file check after the run is not in it.
 - Every record carries the code location (file, function, line) and the thread id:
 
   | Library | File and line | Function | Thread id |

@@ -158,6 +158,32 @@ uint64_t get_peak_rss_bytes()
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+void get_cpu_times(double &or_user_sec, double &or_sys_sec)
+{
+#if defined(_WIN32)
+    FILETIME lo_create = {};
+    FILETIME lo_exit   = {};
+    FILETIME lo_kernel = {};
+    FILETIME lo_user   = {};
+    GetProcessTimes(GetCurrentProcess(), &lo_create, &lo_exit, &lo_kernel, &lo_user);
+    // FILETIME counts 100 ns
+    auto ll_sec = [](const FILETIME &ir_time)
+    {
+        return static_cast<double>((static_cast<uint64_t>(ir_time.dwHighDateTime) << 32) | ir_time.dwLowDateTime)
+               * 1e-7;
+    };
+    or_user_sec = ll_sec(lo_user);
+    or_sys_sec  = ll_sec(lo_kernel);
+#else
+    struct rusage lo_usage = {};
+    getrusage(RUSAGE_SELF, &lo_usage);
+    or_user_sec
+        = static_cast<double>(lo_usage.ru_utime.tv_sec) + static_cast<double>(lo_usage.ru_utime.tv_usec) * 1e-6;
+    or_sys_sec = static_cast<double>(lo_usage.ru_stime.tv_sec) + static_cast<double>(lo_usage.ru_stime.tv_usec) * 1e-6;
+#endif
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 bool is_null_run(int argc, char **argv)
 {
     for(int li_i = 1; li_i < argc; ++li_i)
@@ -204,6 +230,10 @@ void print_report(const char *ip_lib_name, const s_bench_times &ir_times, uint64
                 ir_times.md_produce_sec,
                 ir_times.md_produce_sec * 1e9 / gu_records_per_thread);
     std::printf("  total      : %.3f s  (incl. the last flush)\n", ir_times.md_total_sec);
+    std::printf("  cpu        : %.3f s user + %.3f s sys, start -> last flush (%.1f cores busy on average)\n",
+                ir_times.md_cpu_user_sec,
+                ir_times.md_cpu_sys_sec,
+                (ir_times.md_cpu_user_sec + ir_times.md_cpu_sys_sec) / ir_times.md_total_sec);
     std::printf("  throughput : %.2f M records/s\n", ld_records / ir_times.md_total_sec / 1e6);
     if(gu_bytes_unknown == iu_bytes)
     {

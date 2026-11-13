@@ -48,8 +48,10 @@ inline uint64_t get_record_counter(uint32_t iu_seq)
 
 struct s_bench_times
 {
-    double md_produce_sec = 0.0; // start -> last producer thread done
-    double md_total_sec   = 0.0; // start -> last flush to file returned
+    double md_produce_sec  = 0.0; // start -> last producer thread done
+    double md_total_sec    = 0.0; // start -> last flush to file returned
+    double md_cpu_user_sec = 0.0; // CPU of every thread of the process, start -> last flush
+    double md_cpu_sys_sec  = 0.0;
 };
 
 // Records carry no thread index: the counter gives the sequence number, and every sequence number must be seen
@@ -81,6 +83,8 @@ std::filesystem::path prepare_out_dir(int argc, char **argv, const char *ip_lib_
 // resident memory of the process: now, and the peak so far, in bytes
 uint64_t get_rss_bytes();
 uint64_t get_peak_rss_bytes();
+// CPU time of the process so far, all its threads
+void get_cpu_times(double &or_user_sec, double &or_sys_sec);
 // "--null": everything up to the file write runs, the output is only counted; no files, no delivery check
 bool     is_null_run(int argc, char **argv);
 uint64_t get_dir_size(const std::filesystem::path &ir_dir);
@@ -128,6 +132,9 @@ template <typename t_lib> s_bench_times run_bench()
     }
 
     lo_warm.wait();
+    double ld_user_start = 0.0;
+    double ld_sys_start  = 0.0;
+    get_cpu_times(ld_user_start, ld_sys_start);
     const t_clock::time_point lo_start = t_clock::now();
     lo_go.count_down();
 
@@ -137,17 +144,22 @@ template <typename t_lib> s_bench_times run_bench()
     }
 
     t_lib::flush();
-    const t_clock::time_point lo_end = t_clock::now();
+    const t_clock::time_point lo_end      = t_clock::now();
+    double                    ld_user_end = 0.0;
+    double                    ld_sys_end  = 0.0;
+    get_cpu_times(ld_user_end, ld_sys_end);
 
-    t_clock::time_point lo_produced  = lo_start;
+    t_clock::time_point lo_produced = lo_start;
     for(const auto &lo_t : lo_done)
     {
         lo_produced = (lo_t > lo_produced) ? lo_t : lo_produced;
     }
 
     s_bench_times lo_times;
-    lo_times.md_produce_sec = std::chrono::duration<double>(lo_produced - lo_start).count();
-    lo_times.md_total_sec   = std::chrono::duration<double>(lo_end - lo_start).count();
+    lo_times.md_produce_sec  = std::chrono::duration<double>(lo_produced - lo_start).count();
+    lo_times.md_total_sec    = std::chrono::duration<double>(lo_end - lo_start).count();
+    lo_times.md_cpu_user_sec = ld_user_end - ld_user_start;
+    lo_times.md_cpu_sys_sec  = ld_sys_end - ld_sys_start;
     return lo_times;
 }
 } // namespace bench
