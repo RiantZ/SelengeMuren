@@ -220,9 +220,9 @@ static void verify_buffer(const uint8_t *ip_buf, size_t iz_size, bench::c_seq_ch
             return;
         }
 
-        // the double, then the counter, 8 bytes each
+        // no optional fields: the double, then the counter, 8 bytes each, fill the 8-aligned record
         uint64_t la_args[2] = {};
-        if(sizeof(la_args) == lo_item.mu_args_size)
+        if((0 == lo_item.mu_flags) && (sizeof(lo_item) + sizeof(la_args) == lo_item.mu_size))
         {
             double ld_value = 0.0;
             std::memcpy(la_args, ip_buf + lz_rec + sizeof(lo_item), sizeof(la_args));
