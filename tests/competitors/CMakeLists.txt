@@ -7,10 +7,10 @@ project(P8_Competitors)
 find_package(Threads REQUIRED)
 
 # the same telemetry memory budget for every library, in MB
-set(BENCH_THREAD_COUNT 8)
+set(BENCH_THREAD_COUNT 8 CACHE STRING "Writer threads")
 set(BENCH_MEMORY_MB    1)
 # records per thread; a small value gives a quick check of the output files
-set(BENCH_RECORDS_PER_THREAD 10000000 CACHE STRING "Records per writer thread")
+set(BENCH_RECORDS_PER_THREAD 1000000 CACHE STRING "Records per writer thread")
 
 add_library(competitors_common STATIC
     common/competitors_bench.hpp

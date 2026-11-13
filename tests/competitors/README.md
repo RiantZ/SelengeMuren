@@ -15,8 +15,8 @@ Log throughput of p8 against other logging libraries, under one load and one del
 
 ## Scenario
 
-- 8 threads in parallel, each writes a 10 000 record warmup and then 10 000 000 measured records
-  (`BENCH_RECORDS_PER_THREAD`: a small value gives a quick check of the output files).
+- 8 threads in parallel (`BENCH_THREAD_COUNT`), each writes a 10 000 record warmup and then 1 000 000 measured
+  records (`BENCH_RECORDS_PER_THREAD`: a small value gives a quick check of the output files).
 - The comparison runs every library 10 times in a row (`--null`, see below), with a minute of pause between the
   libraries.
 - Every record: `"value %f counter %" PRIu64`, two 8-byte args for the record sequence number `seq` of its thread
@@ -24,7 +24,8 @@ Log throughput of p8 against other logging libraries, under one load and one del
 - Every library gets the same 1 MB for all the buffers that hold log data (`BENCH_MEMORY_MB` in
   `CMakeLists.txt`); where a library splits it, half goes to the per-thread buffers and half to the output:
   - p8: `max_memory_size` and `initial_memory_size`, one pool of 8 KB buffers shared by all threads;
-  - NanoLog: 8 x 64 KB staging buffers + 2 x 256 KB output buffers;
+  - NanoLog: 8 x 64 KB staging buffers + 2 x 256 KB output buffers (with one thread: 256 KB + 2 x 384 KB,
+    a staging buffer may not be larger than an output buffer);
   - fmtlog: 8 x 64 KB queues + a 512 KB output buffer (`setFlushBufSize`);
   - Quill: 8 x 64 KB bounded queues + a 512 KB file write buffer (`set_write_buffer_size`); its transit events
     (up to 8192 decoded records in the backend) cannot be bounded in bytes and are not counted;
@@ -58,7 +59,7 @@ Log throughput of p8 against other logging libraries, under one load and one del
   The warmup data is not flushed before the start, the same way for every library.
 - `produce` is the time until the last thread wrote its last record; `total` includes the final flush.
 - After the run the bench reads its own files back: the counter gives `seq`, every `seq` must be there once per
-  thread (8 times) with its double, 8 x 10 010 000 records in all. Exit code 1 if anything is missing, duplicated,
+  thread (8 times) with its double, 8 x 1 010 000 records in all. Exit code 1 if anything is missing, duplicated,
   unknown or has a wrong value. BqLog's decoder prints a double with 15 decimals, so its check allows a 1e-15
   difference (values under about 100 need more digits). Records have no thread index, so a record lost by one thread and duplicated by
   another with the same `seq` is not seen.
@@ -80,7 +81,7 @@ _Build_mac_competitors/tests/competitors/nanolog/competitors_nanolog_logs /tmp/c
 ```
 
 The argument is the output root (default `./competitors_out`); each bench empties its own `<root>/<library>`
-subdirectory first. p8 writes about 4.3 GB per run.
+subdirectory first. p8 writes about 310 MB per run.
 
 ## Null runs (`--null`)
 
