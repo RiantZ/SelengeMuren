@@ -40,7 +40,7 @@ record, the same threads, the same timing and the same memory budget. Each case 
 **How to read the numbers.**
 
 - Compare medians. A wide gap between the best and the worst run means the library is not stable under this load.
-- Throughput and CPU are two different costs. A library can be fast and still take most of the machine: 14.9 cores
+- Throughput and CPU are two different costs. A library can be fast and still take most of the machine: 15 cores
   busy on a 16-core machine leaves almost nothing to the rest of the application. CPU per record is what every log
   call costs the process, the waiting included.
 - The writer threads produce records faster than the libraries write them out. With 1 MB of buffers, the buffers fill
@@ -57,34 +57,44 @@ record, the same threads, the same timing and the same memory budget. Each case 
 
 ## Main results
 
-- **One writer thread.** NanoLog is the fastest: 190 M/s with the null sink, 3.8 times p8, at 10 ns of CPU per record
+- **One writer thread.** With the null sink NanoLog is the fastest: 204 M/s, 3.9 times p8, at 10 ns of CPU per record
   against p8's 21 ns. With one writer there is little competition, so these numbers are the lowest cost of each
-  library: the log call plus its background thread.
-- **Null sink, 8 and 16 threads.** p8 is the fastest (216 and 210 M/s) and uses the least CPU per record (36 and
-  58 ns). NanoLog stays near 190 M/s up to 8 threads and drops to 133 M/s at 16.
-- **File, 1 to 8 threads.** NanoLog is the fastest (180, 151 and 148 M/s) and writes half the bytes of p8 (20 against
-  40 bytes per record). p8 reaches 99 M/s at 8 threads, half of its null-sink speed: its writers wait for buffers that
-  the background thread still holds while it writes them. The SSD is not the limit.
-- **File, 16 threads.** p8 is the fastest (92 M/s, 51 ns of CPU per record, 4.7 cores busy). Binlog is second
-  (78 M/s), with memory that is not bounded. NanoLog drops to 36.5 M/s.
-- **Stability.** With the null sink p8 is stable (0.034 to 0.041 s at 16 threads). With a file its worst run is 2 to
-  3.4 times its best at every thread count (0.079 to 0.269 s at 16 threads), and at 16 threads its worst run is slower
-  than Binlog's (0.156 s) and BqLog's (0.173 s). The cause is how its writers wait
+  library: the log call plus its background thread. With a file NanoLog's runs split in two: 3 of 10 took 0.041 to
+  0.042 s (about 190 M/s), the others up to 0.131 s, so its median is 110 M/s. p8 writes a file as fast as it fills
+  the null sink (51 M/s): with one writer its limit is the log call itself.
+- **Null sink, 4 to 16 threads.** p8 is the fastest at 8 and 16 threads (316 and 275 M/s) and uses the least CPU per
+  record from 4 threads up (22, 25 and 38 ns). At 4 threads NanoLog is slightly ahead (202 against 194 M/s). NanoLog
+  stays near 200 M/s up to 8 threads and drops to 138 M/s at 16.
+- **File, 4 threads.** NanoLog leads by the median (146 against 125 M/s). p8's runs split between 0.042 and 0.153 s,
+  and its best run is faster than NanoLog's best (0.050 s).
+- **File, 8 and 16 threads.** p8 is the fastest: 196 M/s at 8 threads (NanoLog 152) and 123 M/s at 16 (Binlog 80,
+  NanoLog 34), at 29 and 43 ns of CPU per record and 5.5 cores busy. p8 writes 28 bytes per record, NanoLog 20.
+- **p8 since 2026-11-12.** With a file p8 got 1.4, 1.6, 2.0 and 1.3 times faster at 1, 4, 8 and 16 threads; with the
+  null sink 1.0, 1.25, 1.5 and 1.3 times. Three changes did it: the file sink syncs only when it closes, not on every
+  cycle of the background thread; free buffers sit in a lock-free ring; a record takes 28 bytes instead of 40. The
+  other libraries are within about 20% of their earlier numbers, except NanoLog with a file at one thread.
+- **Stability.** With the null sink p8 is stable (0.028 to 0.038 s at 16 threads). With a file its worst run is 2.7
+  to 3.6 times its best from 4 threads up (0.044 to 0.120 s at 16 threads). At 16 threads its worst run is still
+  faster than Binlog's (0.127 s) and BqLog's (0.174 s). The cause is how its writers wait
   ([How the loggers spend CPU](#how-the-loggers-spend-cpu)).
-- **Memory.** p8, NanoLog and spdlog stay at or below 3.3 MB of peak RSS in every case. BqLog grows with the threads
-  up to 20 MB, Binlog up to 22 MB; Quill stays between 7 and 11 MB.
-- **The others.** BqLog stays at 48 to 58 M/s with any thread count, apparently the limit of its single background
-  thread. The text loggers run at 0.4 to 4.2 M/s.
+- **Memory.** p8, NanoLog and spdlog stay at or below 3.4 MB of peak RSS in every case. BqLog grows with the threads
+  up to 20 MB, Binlog up to 23 MB; Quill stays between 7 and 11 MB.
+- **The others.** BqLog stays at 49 to 62 M/s with any thread count, apparently the limit of its single background
+  thread. The text loggers run at 0.4 to 4.5 M/s.
 
-Not explained yet: Binlog is slower with the null sink than with a file at 1, 4 and 16 threads (21 against 78 M/s at
+Not explained yet: Binlog is slower with the null sink than with a file at every thread count (25 against 80 M/s at
 16), and its null sink counts more bytes than its file holds at every thread count.
 
 ## Machine and conditions
 
 - Apple M4 Max, 16 cores (12 performance + 4 efficiency), 64 GB, macOS 26.6.2, internal SSD.
 - Apple clang 17, `-O2`; p8 is built with `P8_TESTING` off.
-- Branch `lau/competitors`, commit `1ee0748`, plus uncommitted benchmark changes: CPU time reporting, the
-  `BENCH_THREAD_COUNT` option and the NanoLog buffer sizes for one thread. Measured on 2026-11-12.
+- Branch `lau/competitors`, commit `420ba27`. Measured on 2026-11-15.
+- p8 changed since the previous run (2026-11-12, commit `1ee0748`): the file sink syncs the files only when it closes
+  them, free buffers sit in a lock-free ring, and a record takes 28 bytes instead of 40 (the thread id moved to the
+  buffer header, the time is a 32-bit delta, the descriptor is a 32-bit number).
+- The file runs were made in two parts: the Mac slept from 19:04 to 20:08 with its lid closed, and every case that
+  overlapped the sleep was run again. The power log shows no sleep during the runs in the tables.
 - 8 million measured records in every run, spread over the writer threads: 1 × 8M, 4 × 2M, 8 × 1M, 16 × 500K
   (M = million, K = thousand). Before the clock starts, every writer thread writes 10,000 warmup records.
 - Every record: the format `value %f counter %llu` (`value {} counter {}` for the five libraries with `{}`
@@ -116,7 +126,8 @@ binary record into a buffer of its thread; the file, line, function and format a
 The background thread (worker) collects full buffers and passes them to the sink.
 
 - `max_memory_size` and `initial_memory_size` of 1 MB: one pool of 128 buffers of 8 KB, shared by all threads.
-- File: the `file.bin` sink (`.p8dat` with the records, `.p8svc` with the descriptors).
+- File: the `file.bin` sink (`.p8dat` with the records, `.p8svc` with the descriptors). It syncs the files only when
+  it closes them.
 - Null sink: the standard `"sink": "null"`, which gets the same buffers as the file sink and counts them.
 - A writer with no free buffer waits for one (`acquire_buffer(true)`); it never drops a record.
 - End of a run: `p8_release()`, which writes all buffers and syncs the file when it closes it.
@@ -209,7 +220,7 @@ Checked by reading real output files: with each library's own decoder for NanoLo
 
 | | File, line, function | Level | Thread | Time |
 |---|---|---|---|---|
-| p8 | in the log descriptor, once per call site | in every record | 32-bit `std::hash` of `std::thread::id`, in every record | 24 MHz ticks (about 42 ns, Apple HW clock, best resolution) |
+| p8 | in the log descriptor, once per call site | in every record | 32-bit `std::hash` of `std::thread::id`, in the header of every 8 KB buffer | 24 MHz ticks (about 42 ns, Apple HW clock, best resolution), a 32-bit delta to the time of its buffer |
 | NanoLog | in its dictionary, once per call site (the function only with the patch) | once per call site | its own thread number, per buffer block | 24 MHz counter (Apple HW clock, best resolution) |
 | BqLog | inside the format string, once per call site | in every record | `pthread_self()` | milliseconds |
 | Binlog | in the event source, once per call site | once per call site | OS thread id and name, once per writer | microseconds (`system_clock` on macOS) |
@@ -240,18 +251,24 @@ We read it from each library's code:
 What follows from it:
 
 - **A busy loop wins while there are spare cores.** With 1 to 8 writers, NanoLog's spinning writers take no core away
-  from its background thread, and NanoLog is the fastest logger with a file. At 16 writers on 16 cores they take all
-  of them: with a file NanoLog keeps 14.9 cores busy and its throughput falls to a quarter of the 8-thread result.
+  from its background thread, and NanoLog is the fastest logger with a file at 1 and 4 threads. At 16 writers on 16
+  cores they take all of them: with a file NanoLog keeps 15 cores busy and its throughput falls below a quarter of the
+  8-thread result.
 - **A yield loop turns into system time.** In an earlier 16-thread file run on the same machine (not in these tables),
   BqLog spent 2.11 s of its 2.45 s of CPU in the kernel, in `sched_yield()`.
-- **Sleeping spares the cores.** p8 has the lowest CPU per record from 4 threads up (tied with NanoLog with the null
-  sink at 4 threads) and keeps only 1.1 to 4.7 cores busy with a file. The price is latency: every sleep and every
-  wake goes through the OS scheduler, so a writer wakes up some microseconds after its buffer is free.
-- **Why p8 is slower with a file than with the null sink.** The null sink hands every buffer back at once. With a
-  file, the background thread hands a buffer back only after it has written it, so the writers run out of buffers more
-  often and wait. The SSD is not the limit: p8's best file run at 8 threads writes 309 MB in 0.074 s, about 4 GB/s.
-- **How p8's writers wait decides its slow and uneven runs.** In a separate experiment (not in these tables; 8 threads,
-  file, 10 runs per build, reverted afterwards) p8's writers spun instead of sleeping:
+- **Sleeping spares the cores.** p8 has the lowest CPU per record from 4 threads up and keeps only 1.2 to 5.5 cores
+  busy with a file. The price is latency: every sleep and every wake goes through the OS scheduler, so a writer wakes
+  up some microseconds after its buffer is free.
+- **Why p8 is slower with a file than with the null sink.** With one writer the two are equal (51 M/s). From 4 threads
+  up, p8 with a file reaches 64%, 62% and 45% of its null-sink speed at 4, 8 and 16 threads. The null sink hands every
+  buffer back at once. With a file, the background thread hands a buffer back only after it has written it, so the
+  writers run out of buffers more often and wait. The SSD is not the limit: p8's best file run at 8 threads writes
+  216 MB in 0.033 s, about 6.4 GB/s. Until 2026-11-12 the background thread also synced the files on every cycle; in a
+  separate experiment (2026-11-15, 10M records, not in these tables) dropping that sync gave p8 39% to 49% more
+  throughput with a file at 4 to 16 threads; the smaller records added 55% at 8 threads and 28% at 16, the lock-free
+  ring little.
+- **How p8's writers wait decides its slow and uneven runs.** In a separate experiment on the build of 2026-11-12 (not
+  in these tables; 8 threads, file, 10 runs per build, reverted afterwards) p8's writers spun instead of sleeping:
 
   | p8, 8 threads, file | median | best | worst | CPU per run |
   |---|---|---|---|---|
@@ -263,9 +280,9 @@ What follows from it:
   p8 with a file stays at about twice its null-sink time: that part is the time the buffers spend with the background
   thread during the write. With 32 threads on 16 cores, p8's regression test for waiting writers ran 8 to 14 times
   slower with spinning (7 to 13 s against 0.9 s).
-- **Text costs CPU.** fmtlog, Quill and spdlog pay 450 to 9,100 ns of CPU per record for formatting and waiting.
-  spdlog's single mutex makes it slower as threads are added up to 8, then flat (null sink: 4.2 M/s with one thread,
-  0.4 M/s with 8 or 16).
+- **Text costs CPU.** fmtlog, Quill and spdlog pay 440 to 9,200 ns of CPU per record for formatting and waiting.
+  spdlog's single mutex makes it slower as threads are added up to 8, then flat (null sink: 4.5 M/s with one thread,
+  0.5 M/s with 8 or 16).
 
 ## All measured numbers: 1, 4, 8 and 16 threads
 
@@ -276,84 +293,84 @@ with the null sink, then with a file.
 
 | | null sink 1 | null sink 4 | null sink 8 | null sink 16 | file 1 | file 4 | file 8 | file 16 |
 |---|---|---|---|---|---|---|---|---|
-| p8 | 50.2 | 155.3 | 216.2 | 210.5 | 35.8 | 79.6 | 98.8 | 92.0 |
-| NanoLog | 190.5 | 186.0 | 192.8 | 133.3 | 179.8 | 150.9 | 148.1 | 36.5 |
-| fmtlog | 4.0 | 3.6 | 3.4 | 2.5 | 3.6 | 3.5 | 3.2 | 2.5 |
-| Quill | 2.6 | 2.3 | 2.3 | 2.1 | 2.4 | 2.2 | 2.1 | 1.9 |
-| BqLog | 56.5 | 57.3 | 57.6 | 57.3 | 48.5 | 47.6 | 47.8 | 48.8 |
-| Binlog | 33.0 | 47.3 | 64.0 | 21.3 | 42.2 | 56.3 | 58.2 | 78.0 |
-| spdlog | 4.2 | 1.3 | 0.4 | 0.4 | 3.2 | 1.0 | 0.4 | 0.4 |
+| p8 | 51.8 | 194.3 | 315.9 | 275.0 | 51.3 | 125.0 | 195.5 | 122.6 |
+| NanoLog | 204.2 | 201.9 | 196.1 | 138.4 | 109.7 | 145.5 | 152.2 | 34.2 |
+| fmtlog | 3.9 | 3.6 | 3.4 | 2.4 | 3.7 | 3.4 | 3.2 | 2.5 |
+| Quill | 2.6 | 2.3 | 2.3 | 2.1 | 2.4 | 2.1 | 2.1 | 1.9 |
+| BqLog | 61.9 | 61.0 | 60.1 | 59.5 | 52.2 | 50.2 | 49.5 | 48.8 |
+| Binlog | 39.5 | 48.7 | 58.3 | 24.6 | 44.9 | 65.5 | 61.8 | 80.0 |
+| spdlog | 4.5 | 1.3 | 0.5 | 0.5 | 3.4 | 1.0 | 0.4 | 0.4 |
 
 ### Total time, median, s
 
 | | null sink 1 | null sink 4 | null sink 8 | null sink 16 | file 1 | file 4 | file 8 | file 16 |
 |---|---|---|---|---|---|---|---|---|
-| p8 | 0.160 | 0.052 | 0.037 | 0.038 | 0.224 | 0.101 | 0.081 | 0.087 |
-| NanoLog | 0.042 | 0.043 | 0.042 | 0.060 | 0.044 | 0.053 | 0.054 | 0.219 |
-| fmtlog | 2.024 | 2.239 | 2.370 | 3.223 | 2.195 | 2.308 | 2.476 | 3.251 |
-| Quill | 3.050 | 3.427 | 3.549 | 3.809 | 3.317 | 3.695 | 3.839 | 4.288 |
-| BqLog | 0.141 | 0.140 | 0.139 | 0.140 | 0.165 | 0.168 | 0.168 | 0.164 |
-| Binlog | 0.242 | 0.169 | 0.125 | 0.375 | 0.190 | 0.142 | 0.138 | 0.103 |
-| spdlog | 1.884 | 6.136 | 18.035 | 17.890 | 2.500 | 8.035 | 18.468 | 18.871 |
+| p8 | 0.155 | 0.041 | 0.026 | 0.029 | 0.156 | 0.064 | 0.041 | 0.069 |
+| NanoLog | 0.039 | 0.040 | 0.041 | 0.058 | 0.074 | 0.055 | 0.052 | 0.235 |
+| fmtlog | 2.069 | 2.223 | 2.355 | 3.295 | 2.173 | 2.353 | 2.463 | 3.263 |
+| Quill | 3.062 | 3.429 | 3.524 | 3.758 | 3.343 | 3.728 | 3.875 | 4.246 |
+| BqLog | 0.129 | 0.131 | 0.133 | 0.134 | 0.153 | 0.160 | 0.162 | 0.164 |
+| Binlog | 0.203 | 0.165 | 0.138 | 0.325 | 0.178 | 0.123 | 0.130 | 0.100 |
+| spdlog | 1.797 | 6.236 | 17.873 | 17.846 | 2.380 | 8.082 | 18.536 | 19.187 |
 
 ### CPU per run, median, s
 
 | | null sink 1 | null sink 4 | null sink 8 | null sink 16 | file 1 | file 4 | file 8 | file 16 |
 |---|---|---|---|---|---|---|---|---|
-| p8 | 0.169 | 0.206 | 0.288 | 0.467 | 0.218 | 0.209 | 0.275 | 0.408 |
-| NanoLog | 0.083 | 0.215 | 0.367 | 0.862 | 0.110 | 0.281 | 0.500 | 3.218 |
-| fmtlog | 4.045 | 11.137 | 21.204 | 49.236 | 4.318 | 11.484 | 22.085 | 49.525 |
-| Quill | 4.599 | 10.770 | 18.581 | 37.258 | 4.971 | 11.463 | 20.044 | 42.120 |
-| BqLog | 0.281 | 0.585 | 1.109 | 1.979 | 0.327 | 0.697 | 1.325 | 2.427 |
-| Binlog | 0.414 | 0.776 | 0.795 | 5.667 | 0.307 | 0.570 | 0.998 | 0.797 |
-| spdlog | 3.609 | 18.968 | 68.037 | 72.477 | 4.256 | 22.807 | 66.417 | 70.432 |
+| p8 | 0.165 | 0.173 | 0.200 | 0.305 | 0.176 | 0.203 | 0.230 | 0.342 |
+| NanoLog | 0.078 | 0.198 | 0.365 | 0.857 | 0.140 | 0.289 | 0.489 | 3.534 |
+| fmtlog | 4.111 | 11.095 | 21.137 | 49.719 | 4.313 | 11.685 | 22.018 | 48.415 |
+| Quill | 4.630 | 10.747 | 18.452 | 36.910 | 4.762 | 11.529 | 20.187 | 41.487 |
+| BqLog | 0.258 | 0.550 | 1.060 | 1.851 | 0.302 | 0.660 | 1.319 | 2.321 |
+| Binlog | 0.333 | 0.711 | 1.010 | 4.750 | 0.286 | 0.559 | 0.810 | 0.849 |
+| spdlog | 3.542 | 19.253 | 67.383 | 73.652 | 4.085 | 22.944 | 66.175 | 72.769 |
 
 ### CPU per record, ns (median CPU / 8M)
 
 | | null sink 1 | null sink 4 | null sink 8 | null sink 16 | file 1 | file 4 | file 8 | file 16 |
 |---|---|---|---|---|---|---|---|---|
-| p8 | 21 | 26 | 36 | 58 | 27 | 26 | 34 | 51 |
-| NanoLog | 10 | 27 | 46 | 108 | 14 | 35 | 62 | 402 |
-| fmtlog | 506 | 1,392 | 2,650 | 6,154 | 540 | 1,436 | 2,761 | 6,191 |
-| Quill | 575 | 1,346 | 2,323 | 4,657 | 621 | 1,433 | 2,506 | 5,265 |
-| BqLog | 35 | 73 | 139 | 247 | 41 | 87 | 166 | 303 |
-| Binlog | 52 | 97 | 99 | 708 | 38 | 71 | 125 | 100 |
-| spdlog | 451 | 2,371 | 8,505 | 9,060 | 532 | 2,851 | 8,302 | 8,804 |
+| p8 | 21 | 22 | 25 | 38 | 22 | 25 | 29 | 43 |
+| NanoLog | 10 | 25 | 46 | 107 | 17 | 36 | 61 | 442 |
+| fmtlog | 514 | 1,387 | 2,642 | 6,215 | 539 | 1,461 | 2,752 | 6,052 |
+| Quill | 579 | 1,343 | 2,306 | 4,614 | 595 | 1,441 | 2,523 | 5,186 |
+| BqLog | 32 | 69 | 132 | 231 | 38 | 82 | 165 | 290 |
+| Binlog | 42 | 89 | 126 | 594 | 36 | 70 | 101 | 106 |
+| spdlog | 443 | 2,407 | 8,423 | 9,206 | 511 | 2,868 | 8,272 | 9,096 |
 
 ### Cores busy on average, median of the per-run values
 
 | | null sink 1 | null sink 4 | null sink 8 | null sink 16 | file 1 | file 4 | file 8 | file 16 |
 |---|---|---|---|---|---|---|---|---|
-| p8 | 1.1 | 4.0 | 7.8 | 12.5 | 1.1 | 2.0 | 3.4 | 4.7 |
-| NanoLog | 2.0 | 5.0 | 8.9 | 14.7 | 2.5 | 5.3 | 9.3 | 14.9 |
-| fmtlog | 2.0 | 5.0 | 9.0 | 15.2 | 2.0 | 5.0 | 8.9 | 15.3 |
-| Quill | 1.5 | 3.1 | 5.2 | 9.8 | 1.5 | 3.1 | 5.2 | 9.8 |
-| BqLog | 2.0 | 4.2 | 7.9 | 14.3 | 2.0 | 4.1 | 7.9 | 14.8 |
-| Binlog | 1.7 | 4.5 | 7.0 | 15.1 | 1.6 | 4.2 | 7.1 | 7.7 |
-| spdlog | 1.9 | 3.1 | 3.8 | 4.0 | 1.7 | 2.8 | 3.6 | 3.8 |
+| p8 | 1.1 | 4.1 | 7.8 | 10.7 | 1.2 | 3.3 | 5.5 | 5.5 |
+| NanoLog | 2.0 | 5.0 | 8.9 | 14.9 | 1.9 | 5.2 | 9.3 | 15.0 |
+| fmtlog | 2.0 | 5.0 | 9.0 | 15.1 | 2.0 | 5.0 | 8.9 | 14.9 |
+| Quill | 1.5 | 3.1 | 5.2 | 9.8 | 1.4 | 3.1 | 5.2 | 9.8 |
+| BqLog | 2.0 | 4.2 | 7.9 | 13.5 | 2.0 | 4.1 | 7.8 | 14.2 |
+| Binlog | 1.6 | 4.5 | 7.4 | 14.7 | 1.6 | 4.5 | 6.7 | 8.3 |
+| spdlog | 2.0 | 3.1 | 3.8 | 4.1 | 1.7 | 2.8 | 3.6 | 3.8 |
 
 ### Data, bytes per record
 
 | | null sink 1 | null sink 4 | null sink 8 | null sink 16 | file 1 | file 4 | file 8 | file 16 |
 |---|---|---|---|---|---|---|---|---|
-| p8 | 40.1 | 40.1 | 40.1 | 40.1 | 40.1 | 40.1 | 40.1 | 40.1 |
+| p8 | 28.1 | 28.1 | 28.1 | 28.1 | 28.1 | 28.1 | 28.1 | 28.1 |
 | NanoLog | 20.0 | 20.0 | 20.0 | 20.0 | 20.0 | 20.0 | 20.0 | 20.0 |
-| fmtlog | 113.8 | 113.9 | 113.7 | 113.6 | 113.8 | 113.9 | 113.7 | 113.6 |
-| Quill | 141.8 | 141.9 | 141.7 | 141.6 | 141.8 | 141.9 | 141.7 | 141.6 |
+| fmtlog | 112.8 | 113.9 | 113.7 | 113.6 | 113.8 | 113.9 | 113.7 | 113.6 |
+| Quill | 140.8 | 141.9 | 141.7 | 141.6 | 141.8 | 141.9 | 141.7 | 141.6 |
 | BqLog | 24.0 | 24.0 | 24.0 | 24.0 | 24.0 | 24.0 | 24.0 | 24.0 |
-| Binlog | 44.4 | 43.8 | 39.0 | 38.2 | 37.5 | 40.5 | 38.2 | 36.6 |
-| spdlog | 123.8 | 123.9 | 123.7 | 123.6 | 123.8 | 123.9 | 123.7 | 123.6 |
+| Binlog | 40.1 | 42.3 | 39.5 | 38.8 | 37.6 | 40.1 | 38.5 | 36.7 |
+| spdlog | 122.8 | 123.9 | 123.7 | 123.6 | 123.8 | 123.9 | 123.7 | 123.6 |
 
 ### Peak RSS, largest of 10 runs, MB
 
 | | null sink 1 | null sink 4 | null sink 8 | null sink 16 | file 1 | file 4 | file 8 | file 16 |
 |---|---|---|---|---|---|---|---|---|
-| p8 | 2.9 | 3.0 | 3.1 | 3.2 | 3.0 | 3.1 | 3.2 | 3.3 |
-| NanoLog | 2.0 | 2.7 | 2.8 | 3.2 | 2.6 | 2.7 | 2.8 | 3.2 |
-| fmtlog | 3.8 | 3.9 | 4.0 | 4.3 | 3.8 | 3.9 | 4.0 | 4.4 |
-| Quill | 10.6 | 9.3 | 9.5 | 10.0 | 11.1 | 9.7 | 9.8 | 10.4 |
-| BqLog | 4.8 | 7.8 | 11.8 | 19.8 | 4.6 | 7.8 | 11.8 | 19.9 |
-| Binlog | 2.7 | 4.9 | 8.6 | 18.1 | 3.8 | 4.1 | 4.7 | 22.0 |
+| p8 | 3.0 | 3.1 | 3.1 | 3.4 | 3.0 | 3.1 | 3.2 | 3.4 |
+| NanoLog | 2.0 | 2.7 | 2.8 | 3.1 | 2.6 | 2.7 | 2.8 | 3.2 |
+| fmtlog | 3.8 | 3.9 | 4.0 | 4.3 | 3.8 | 3.9 | 4.0 | 4.3 |
+| Quill | 6.8 | 9.4 | 9.4 | 10.0 | 11.1 | 9.7 | 10.1 | 10.6 |
+| BqLog | 4.7 | 7.8 | 11.8 | 19.8 | 4.7 | 7.7 | 11.8 | 19.9 |
+| Binlog | 3.8 | 2.8 | 5.9 | 23.2 | 4.8 | 3.8 | 9.1 | 20.1 |
 | spdlog | 2.9 | 2.9 | 3.0 | 3.1 | 2.9 | 3.0 | 3.0 | 3.2 |
 
 ### Every case in full
@@ -363,128 +380,128 @@ with the null sink, then with a file.
 | | p8 | NanoLog | fmtlog | Quill | BqLog | Binlog | spdlog |
 |---|---|---|---|---|---|---|---|
 | runs (delivery check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) |
-| throughput, median | 50.2 M/s | 190.5 M/s | 4.0 M/s | 2.6 M/s | 56.5 M/s | 33.0 M/s | 4.2 M/s |
-| total time, median | 0.160 s | 0.042 s | 2.024 s | 3.050 s | 0.141 s | 0.242 s | 1.884 s |
-| total time, best / worst, s | 0.147 / 0.188 | 0.041 / 0.046 | 2.003 / 2.092 | 3.004 / 3.233 | 0.132 / 0.148 | 0.223 / 0.259 | 1.785 / 1.953 |
-| CPU per run, median | 0.169 s | 0.083 s | 4.045 s | 4.599 s | 0.281 s | 0.414 s | 3.609 s |
-| CPU per run, best / worst, s | 0.152 / 0.219 | 0.082 / 0.091 | 4.001 / 4.179 | 4.447 / 4.869 | 0.259 / 0.294 | 0.369 / 0.444 | 3.461 / 3.702 |
-| CPU per record | 21 ns | 10 ns | 506 ns | 575 ns | 35 ns | 52 ns | 451 ns |
-| cores busy on average, median | 1.1 | 2.0 | 2.0 | 1.5 | 2.0 | 1.7 | 1.9 |
-| data, median | 306.2 MB | 152.8 MB | 869.0 MB | 1082.9 MB | 183.3 MB | 339.4 MB | 945.4 MB |
-| bytes per record | 40.1 | 20.0 | 113.8 | 141.8 | 24.0 | 44.4 | 123.8 |
-| peak RSS, lowest–highest of 10 runs | 2.8–2.9 MB | 2.0–2.0 MB | 3.8–3.8 MB | 6.8–10.6 MB | 4.6–4.8 MB | 2.7–2.7 MB | 2.9–2.9 MB |
+| throughput, median | 51.8 M/s | 204.2 M/s | 3.9 M/s | 2.6 M/s | 61.9 M/s | 39.5 M/s | 4.5 M/s |
+| total time, median | 0.155 s | 0.039 s | 2.069 s | 3.062 s | 0.129 s | 0.203 s | 1.797 s |
+| total time, best / worst, s | 0.149 / 0.188 | 0.038 / 0.040 | 2.033 / 2.132 | 3.020 / 3.107 | 0.128 / 0.145 | 0.152 / 0.222 | 1.725 / 1.845 |
+| CPU per run, median | 0.165 s | 0.078 s | 4.111 s | 4.630 s | 0.258 s | 0.333 s | 3.542 s |
+| CPU per run, best / worst, s | 0.154 / 0.240 | 0.076 / 0.079 | 4.047 / 4.244 | 4.564 / 4.703 | 0.255 / 0.288 | 0.221 / 0.376 | 3.421 / 3.612 |
+| CPU per record | 21 ns | 10 ns | 514 ns | 579 ns | 32 ns | 42 ns | 443 ns |
+| cores busy on average, median | 1.1 | 2.0 | 2.0 | 1.5 | 2.0 | 1.6 | 2.0 |
+| data, median | 214.6 MB | 152.8 MB | 861.3 MB | 1075.2 MB | 183.3 MB | 306.0 MB | 937.7 MB |
+| bytes per record | 28.1 | 20.0 | 112.8 | 140.8 | 24.0 | 40.1 | 122.8 |
+| peak RSS, lowest–highest of 10 runs | 2.9–3.0 MB | 2.0–2.0 MB | 3.8–3.8 MB | 6.8–6.8 MB | 4.6–4.7 MB | 2.7–3.8 MB | 2.9–2.9 MB |
 
 #### Null sink, 4 threads (4 × 2,000,000 records)
 
 | | p8 | NanoLog | fmtlog | Quill | BqLog | Binlog | spdlog |
 |---|---|---|---|---|---|---|---|
 | runs (delivery check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) |
-| throughput, median | 155.3 M/s | 186.0 M/s | 3.6 M/s | 2.3 M/s | 57.3 M/s | 47.3 M/s | 1.3 M/s |
-| total time, median | 0.052 s | 0.043 s | 2.239 s | 3.427 s | 0.140 s | 0.169 s | 6.136 s |
-| total time, best / worst, s | 0.047 / 0.058 | 0.041 / 0.045 | 2.172 / 2.274 | 3.353 / 3.490 | 0.132 / 0.145 | 0.112 / 0.252 | 6.037 / 6.690 |
-| CPU per run, median | 0.206 s | 0.215 s | 11.137 s | 10.770 s | 0.585 s | 0.776 s | 18.968 s |
-| CPU per run, best / worst, s | 0.189 / 0.228 | 0.205 / 0.225 | 10.840 / 11.310 | 10.481 / 10.969 | 0.548 / 0.618 | 0.511 / 1.109 | 18.718 / 20.354 |
-| CPU per record | 26 ns | 27 ns | 1,392 ns | 1,346 ns | 73 ns | 97 ns | 2,371 ns |
-| cores busy on average, median | 4.0 | 5.0 | 5.0 | 3.1 | 4.2 | 4.5 | 3.1 |
-| data, median | 307.4 MB | 153.4 MB | 873.0 MB | 1087.7 MB | 184.0 MB | 335.6 MB | 949.7 MB |
-| bytes per record | 40.1 | 20.0 | 113.9 | 141.9 | 24.0 | 43.8 | 123.9 |
-| peak RSS, lowest–highest of 10 runs | 3.0–3.0 MB | 2.6–2.7 MB | 3.8–3.9 MB | 8.2–9.3 MB | 7.7–7.8 MB | 2.8–4.9 MB | 2.9–2.9 MB |
+| throughput, median | 194.3 M/s | 201.9 M/s | 3.6 M/s | 2.3 M/s | 61.0 M/s | 48.7 M/s | 1.3 M/s |
+| total time, median | 0.041 s | 0.040 s | 2.223 s | 3.429 s | 0.131 s | 0.165 s | 6.236 s |
+| total time, best / worst, s | 0.040 / 0.050 | 0.039 / 0.045 | 2.210 / 2.233 | 3.408 / 3.465 | 0.129 / 0.147 | 0.125 / 0.223 | 6.142 / 6.312 |
+| CPU per run, median | 0.173 s | 0.198 s | 11.095 s | 10.747 s | 0.550 s | 0.711 s | 19.253 s |
+| CPU per run, best / worst, s | 0.166 / 0.207 | 0.195 / 0.224 | 11.030 / 11.143 | 10.660 / 10.868 | 0.534 / 0.630 | 0.532 / 1.020 | 19.021 / 19.454 |
+| CPU per record | 22 ns | 25 ns | 1,387 ns | 1,343 ns | 69 ns | 89 ns | 2,407 ns |
+| cores busy on average, median | 4.1 | 5.0 | 5.0 | 3.1 | 4.2 | 4.5 | 3.1 |
+| data, median | 215.4 MB | 153.4 MB | 873.0 MB | 1087.7 MB | 184.0 MB | 324.2 MB | 949.7 MB |
+| bytes per record | 28.1 | 20.0 | 113.9 | 141.9 | 24.0 | 42.3 | 123.9 |
+| peak RSS, lowest–highest of 10 runs | 3.0–3.1 MB | 2.5–2.7 MB | 3.9–3.9 MB | 8.2–9.4 MB | 7.7–7.8 MB | 2.8–2.8 MB | 2.9–2.9 MB |
 
 #### Null sink, 8 threads (8 × 1,000,000 records)
 
 | | p8 | NanoLog | fmtlog | Quill | BqLog | Binlog | spdlog |
 |---|---|---|---|---|---|---|---|
 | runs (delivery check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) |
-| throughput, median | 216.2 M/s | 192.8 M/s | 3.4 M/s | 2.3 M/s | 57.6 M/s | 64.0 M/s | 0.4 M/s |
-| total time, median | 0.037 s | 0.042 s | 2.370 s | 3.549 s | 0.139 s | 0.125 s | 18.035 s |
-| total time, best / worst, s | 0.031 / 0.057 | 0.041 / 0.044 | 2.352 / 2.455 | 3.502 / 3.600 | 0.134 / 0.145 | 0.081 / 0.171 | 17.640 / 18.319 |
-| CPU per run, median | 0.288 s | 0.367 s | 21.204 s | 18.581 s | 1.109 s | 0.795 s | 68.037 s |
-| CPU per run, best / worst, s | 0.251 / 0.412 | 0.355 / 0.394 | 21.096 / 22.015 | 18.294 / 18.823 | 0.991 / 1.229 | 0.582 / 1.353 | 66.999 / 69.328 |
-| CPU per record | 36 ns | 46 ns | 2,650 ns | 2,323 ns | 139 ns | 99 ns | 8,505 ns |
-| cores busy on average, median | 7.8 | 8.9 | 9.0 | 5.2 | 7.9 | 7.0 | 3.8 |
-| data, median | 308.9 MB | 154.2 MB | 876.3 MB | 1092.1 MB | 184.9 MB | 300.7 MB | 953.4 MB |
-| bytes per record | 40.1 | 20.0 | 113.7 | 141.7 | 24.0 | 39.0 | 123.7 |
-| peak RSS, lowest–highest of 10 runs | 3.0–3.1 MB | 2.8–2.8 MB | 4.0–4.0 MB | 8.9–9.5 MB | 11.7–11.8 MB | 3.0–8.6 MB | 3.0–3.0 MB |
+| throughput, median | 315.9 M/s | 196.1 M/s | 3.4 M/s | 2.3 M/s | 60.1 M/s | 58.3 M/s | 0.5 M/s |
+| total time, median | 0.026 s | 0.041 s | 2.355 s | 3.524 s | 0.133 s | 0.138 s | 17.873 s |
+| total time, best / worst, s | 0.024 / 0.040 | 0.040 / 0.056 | 2.346 / 2.368 | 3.475 / 3.548 | 0.131 / 0.149 | 0.097 / 0.276 | 17.604 / 17.983 |
+| CPU per run, median | 0.200 s | 0.365 s | 21.137 s | 18.452 s | 1.060 s | 1.010 s | 67.383 s |
+| CPU per run, best / worst, s | 0.190 / 0.263 | 0.361 / 0.474 | 21.004 / 21.271 | 18.231 / 18.578 | 1.040 / 1.185 | 0.661 / 2.281 | 66.665 / 67.876 |
+| CPU per record | 25 ns | 46 ns | 2,642 ns | 2,306 ns | 132 ns | 126 ns | 8,423 ns |
+| cores busy on average, median | 7.8 | 8.9 | 9.0 | 5.2 | 7.9 | 7.4 | 3.8 |
+| data, median | 216.4 MB | 154.2 MB | 876.3 MB | 1092.1 MB | 184.9 MB | 304.6 MB | 953.4 MB |
+| bytes per record | 28.1 | 20.0 | 113.7 | 141.7 | 24.0 | 39.5 | 123.7 |
+| peak RSS, lowest–highest of 10 runs | 3.1–3.1 MB | 2.8–2.8 MB | 4.0–4.0 MB | 8.9–9.4 MB | 11.7–11.8 MB | 2.9–5.9 MB | 3.0–3.0 MB |
 
 #### Null sink, 16 threads (16 × 500,000 records)
 
 | | p8 | NanoLog | fmtlog | Quill | BqLog | Binlog | spdlog |
 |---|---|---|---|---|---|---|---|
 | runs (delivery check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) | 10 (no check) |
-| throughput, median | 210.5 M/s | 133.3 M/s | 2.5 M/s | 2.1 M/s | 57.3 M/s | 21.3 M/s | 0.4 M/s |
-| total time, median | 0.038 s | 0.060 s | 3.223 s | 3.809 s | 0.140 s | 0.375 s | 17.890 s |
-| total time, best / worst, s | 0.034 / 0.041 | 0.047 / 0.095 | 2.992 / 3.402 | 3.689 / 3.971 | 0.133 / 0.143 | 0.357 / 0.431 | 17.728 / 18.244 |
-| CPU per run, median | 0.467 s | 0.862 s | 49.236 s | 37.258 s | 1.979 s | 5.667 s | 72.477 s |
-| CPU per run, best / worst, s | 0.439 / 0.523 | 0.689 / 1.401 | 44.959 / 51.413 | 36.178 / 38.921 | 1.734 / 2.131 | 5.349 / 6.519 | 70.869 / 73.622 |
-| CPU per record | 58 ns | 108 ns | 6,154 ns | 4,657 ns | 247 ns | 708 ns | 9,060 ns |
-| cores busy on average, median | 12.5 | 14.7 | 15.2 | 9.8 | 14.3 | 15.1 | 4.0 |
-| data, median | 311.9 MB | 155.9 MB | 884.0 MB | 1101.9 MB | 186.8 MB | 297.6 MB | 961.8 MB |
-| bytes per record | 40.1 | 20.0 | 113.6 | 141.6 | 24.0 | 38.2 | 123.6 |
-| peak RSS, lowest–highest of 10 runs | 3.2–3.2 MB | 3.1–3.2 MB | 4.0–4.3 MB | 8.9–10.0 MB | 19.7–19.8 MB | 8.1–18.1 MB | 3.1–3.1 MB |
+| throughput, median | 275.0 M/s | 138.4 M/s | 2.4 M/s | 2.1 M/s | 59.5 M/s | 24.6 M/s | 0.5 M/s |
+| total time, median | 0.029 s | 0.058 s | 3.295 s | 3.758 s | 0.134 s | 0.325 s | 17.846 s |
+| total time, best / worst, s | 0.028 / 0.038 | 0.044 / 0.073 | 3.064 / 3.531 | 3.606 / 3.972 | 0.133 / 0.141 | 0.280 / 0.353 | 17.588 / 18.266 |
+| CPU per run, median | 0.305 s | 0.857 s | 49.719 s | 36.910 s | 1.851 s | 4.750 s | 73.652 s |
+| CPU per run, best / worst, s | 0.299 / 0.426 | 0.655 / 1.079 | 46.153 / 53.055 | 35.443 / 39.068 | 1.689 / 1.993 | 3.574 / 5.320 | 71.941 / 75.334 |
+| CPU per record | 38 ns | 107 ns | 6,215 ns | 4,614 ns | 231 ns | 594 ns | 9,206 ns |
+| cores busy on average, median | 10.7 | 14.9 | 15.1 | 9.8 | 13.5 | 14.7 | 4.1 |
+| data, median | 218.6 MB | 155.9 MB | 884.0 MB | 1101.9 MB | 186.8 MB | 302.0 MB | 961.8 MB |
+| bytes per record | 28.1 | 20.0 | 113.6 | 141.6 | 24.0 | 38.8 | 123.6 |
+| peak RSS, lowest–highest of 10 runs | 3.2–3.4 MB | 3.0–3.1 MB | 3.8–4.3 MB | 9.0–10.0 MB | 19.7–19.8 MB | 10.9–23.2 MB | 3.1–3.1 MB |
 
 #### File, 1 thread (1 × 8,000,000 records)
 
 | | p8 | NanoLog | fmtlog | Quill | BqLog | Binlog | spdlog |
 |---|---|---|---|---|---|---|---|
 | runs (delivery check) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) |
-| throughput, median | 35.8 M/s | 179.8 M/s | 3.6 M/s | 2.4 M/s | 48.5 M/s | 42.2 M/s | 3.2 M/s |
-| total time, median | 0.224 s | 0.044 s | 2.195 s | 3.317 s | 0.165 s | 0.190 s | 2.500 s |
-| total time, best / worst, s | 0.154 / 0.406 | 0.042 / 0.059 | 2.139 / 2.259 | 3.290 / 3.336 | 0.162 / 0.178 | 0.178 / 0.202 | 2.409 / 2.600 |
-| CPU per run, median | 0.218 s | 0.110 s | 4.318 s | 4.971 s | 0.327 s | 0.307 s | 4.256 s |
-| CPU per run, best / worst, s | 0.208 / 0.246 | 0.104 / 0.123 | 4.188 / 4.460 | 4.933 / 5.005 | 0.319 / 0.339 | 0.291 / 0.327 | 4.102 / 4.318 |
-| CPU per record | 27 ns | 14 ns | 540 ns | 621 ns | 41 ns | 38 ns | 532 ns |
-| cores busy on average, median | 1.1 | 2.5 | 2.0 | 1.5 | 2.0 | 1.6 | 1.7 |
-| data, median | 306.2 MB | 152.8 MB | 869.0 MB | 1082.9 MB | 183.3 MB | 286.6 MB | 945.4 MB |
-| bytes per record | 40.1 | 20.0 | 113.8 | 141.8 | 24.0 | 37.5 | 123.8 |
-| peak RSS, lowest–highest of 10 runs | 2.9–3.0 MB | 2.5–2.6 MB | 3.7–3.8 MB | 7.3–11.1 MB | 4.6–4.6 MB | 2.7–3.8 MB | 2.9–2.9 MB |
+| throughput, median | 51.3 M/s | 109.7 M/s | 3.7 M/s | 2.4 M/s | 52.2 M/s | 44.9 M/s | 3.4 M/s |
+| total time, median | 0.156 s | 0.074 s | 2.173 s | 3.343 s | 0.153 s | 0.178 s | 2.380 s |
+| total time, best / worst, s | 0.147 / 0.187 | 0.041 / 0.131 | 2.160 / 2.382 | 3.309 / 3.400 | 0.151 / 0.173 | 0.170 / 0.197 | 2.337 / 2.424 |
+| CPU per run, median | 0.176 s | 0.140 s | 4.313 s | 4.762 s | 0.302 s | 0.286 s | 4.085 s |
+| CPU per run, best / worst, s | 0.166 / 0.247 | 0.100 / 0.192 | 4.283 / 4.603 | 4.684 / 4.977 | 0.297 / 0.326 | 0.278 / 0.302 | 4.015 / 4.150 |
+| CPU per record | 22 ns | 17 ns | 539 ns | 595 ns | 38 ns | 36 ns | 511 ns |
+| cores busy on average, median | 1.2 | 1.9 | 2.0 | 1.4 | 2.0 | 1.6 | 1.7 |
+| data, median | 214.6 MB | 152.8 MB | 869.0 MB | 1082.9 MB | 183.3 MB | 287.1 MB | 945.4 MB |
+| bytes per record | 28.1 | 20.0 | 113.8 | 141.8 | 24.0 | 37.6 | 123.8 |
+| peak RSS, lowest–highest of 10 runs | 2.9–3.0 MB | 2.5–2.6 MB | 3.8–3.8 MB | 7.3–11.1 MB | 4.6–4.7 MB | 3.2–4.8 MB | 2.9–2.9 MB |
 
 #### File, 4 threads (4 × 2,000,000 records)
 
 | | p8 | NanoLog | fmtlog | Quill | BqLog | Binlog | spdlog |
 |---|---|---|---|---|---|---|---|
 | runs (delivery check) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) |
-| throughput, median | 79.6 M/s | 150.9 M/s | 3.5 M/s | 2.2 M/s | 47.6 M/s | 56.3 M/s | 1.0 M/s |
-| total time, median | 0.101 s | 0.053 s | 2.308 s | 3.695 s | 0.168 s | 0.142 s | 8.035 s |
-| total time, best / worst, s | 0.072 / 0.235 | 0.049 / 0.070 | 2.287 / 2.351 | 3.640 / 3.812 | 0.161 / 0.177 | 0.077 / 0.208 | 7.717 / 8.946 |
-| CPU per run, median | 0.209 s | 0.281 s | 11.484 s | 11.463 s | 0.697 s | 0.570 s | 22.807 s |
-| CPU per run, best / worst, s | 0.200 / 0.220 | 0.265 / 0.350 | 11.382 / 11.655 | 11.202 / 11.916 | 0.634 / 0.733 | 0.351 / 0.792 | 22.074 / 24.534 |
-| CPU per record | 26 ns | 35 ns | 1,436 ns | 1,433 ns | 87 ns | 71 ns | 2,851 ns |
-| cores busy on average, median | 2.0 | 5.3 | 5.0 | 3.1 | 4.1 | 4.2 | 2.8 |
-| data, median | 307.3 MB | 153.4 MB | 873.0 MB | 1087.7 MB | 184.0 MB | 310.5 MB | 949.7 MB |
-| bytes per record | 40.1 | 20.0 | 113.9 | 141.9 | 24.0 | 40.5 | 123.9 |
-| peak RSS, lowest–highest of 10 runs | 3.0–3.1 MB | 2.6–2.7 MB | 3.8–3.9 MB | 8.7–9.7 MB | 7.6–7.8 MB | 3.4–4.1 MB | 3.0–3.0 MB |
+| throughput, median | 125.0 M/s | 145.5 M/s | 3.4 M/s | 2.1 M/s | 50.2 M/s | 65.5 M/s | 1.0 M/s |
+| total time, median | 0.064 s | 0.055 s | 2.353 s | 3.728 s | 0.160 s | 0.123 s | 8.082 s |
+| total time, best / worst, s | 0.042 / 0.153 | 0.050 / 0.206 | 2.331 / 2.373 | 3.708 / 3.773 | 0.157 / 0.170 | 0.081 / 0.191 | 7.940 / 8.364 |
+| CPU per run, median | 0.203 s | 0.289 s | 11.685 s | 11.529 s | 0.660 s | 0.559 s | 22.944 s |
+| CPU per run, best / worst, s | 0.179 / 0.293 | 0.266 / 0.901 | 11.584 / 11.782 | 11.476 / 11.701 | 0.650 / 0.751 | 0.367 / 0.732 | 22.672 / 23.612 |
+| CPU per record | 25 ns | 36 ns | 1,461 ns | 1,441 ns | 82 ns | 70 ns | 2,868 ns |
+| cores busy on average, median | 3.3 | 5.2 | 5.0 | 3.1 | 4.1 | 4.5 | 2.8 |
+| data, median | 215.4 MB | 153.4 MB | 873.0 MB | 1087.7 MB | 184.0 MB | 307.6 MB | 949.7 MB |
+| bytes per record | 28.1 | 20.0 | 113.9 | 141.9 | 24.0 | 40.1 | 123.9 |
+| peak RSS, lowest–highest of 10 runs | 3.0–3.1 MB | 2.6–2.7 MB | 3.9–3.9 MB | 8.7–9.7 MB | 7.7–7.7 MB | 3.4–3.8 MB | 3.0–3.0 MB |
 
 #### File, 8 threads (8 × 1,000,000 records)
 
 | | p8 | NanoLog | fmtlog | Quill | BqLog | Binlog | spdlog |
 |---|---|---|---|---|---|---|---|
 | runs (delivery check) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) |
-| throughput, median | 98.8 M/s | 148.1 M/s | 3.2 M/s | 2.1 M/s | 47.8 M/s | 58.2 M/s | 0.4 M/s |
-| total time, median | 0.081 s | 0.054 s | 2.476 s | 3.839 s | 0.168 s | 0.138 s | 18.468 s |
-| total time, best / worst, s | 0.074 / 0.153 | 0.052 / 0.056 | 2.463 / 2.571 | 3.791 / 3.897 | 0.160 / 0.179 | 0.097 / 0.245 | 18.228 / 18.768 |
-| CPU per run, median | 0.275 s | 0.500 s | 22.085 s | 20.044 s | 1.325 s | 0.998 s | 66.417 s |
-| CPU per run, best / worst, s | 0.252 / 0.283 | 0.487 / 0.523 | 21.971 / 22.478 | 19.847 / 20.372 | 1.253 / 1.446 | 0.631 / 1.938 | 65.459 / 67.458 |
-| CPU per record | 34 ns | 62 ns | 2,761 ns | 2,506 ns | 166 ns | 125 ns | 8,302 ns |
-| cores busy on average, median | 3.4 | 9.3 | 8.9 | 5.2 | 7.9 | 7.1 | 3.6 |
-| data, median | 308.8 MB | 154.2 MB | 876.3 MB | 1092.1 MB | 184.9 MB | 294.4 MB | 953.4 MB |
-| bytes per record | 40.1 | 20.0 | 113.7 | 141.7 | 24.0 | 38.2 | 123.7 |
-| peak RSS, lowest–highest of 10 runs | 3.1–3.2 MB | 2.8–2.8 MB | 3.5–4.0 MB | 9.4–9.8 MB | 11.7–11.8 MB | 3.8–4.7 MB | 3.0–3.0 MB |
+| throughput, median | 195.5 M/s | 152.2 M/s | 3.2 M/s | 2.1 M/s | 49.5 M/s | 61.8 M/s | 0.4 M/s |
+| total time, median | 0.041 s | 0.052 s | 2.463 s | 3.875 s | 0.162 s | 0.130 s | 18.536 s |
+| total time, best / worst, s | 0.033 / 0.096 | 0.050 / 0.060 | 2.442 / 2.504 | 3.847 / 4.054 | 0.159 / 0.177 | 0.090 / 0.174 | 18.039 / 19.118 |
+| CPU per run, median | 0.230 s | 0.489 s | 22.018 s | 20.187 s | 1.319 s | 0.810 s | 66.175 s |
+| CPU per run, best / worst, s | 0.215 / 0.251 | 0.465 / 0.551 | 21.829 / 22.331 | 20.050 / 21.072 | 1.248 / 1.391 | 0.423 / 1.379 | 61.476 / 68.549 |
+| CPU per record | 29 ns | 61 ns | 2,752 ns | 2,523 ns | 165 ns | 101 ns | 8,272 ns |
+| cores busy on average, median | 5.5 | 9.3 | 8.9 | 5.2 | 7.8 | 6.7 | 3.6 |
+| data, median | 216.4 MB | 154.2 MB | 876.3 MB | 1092.1 MB | 184.9 MB | 297.1 MB | 953.4 MB |
+| bytes per record | 28.1 | 20.0 | 113.7 | 141.7 | 24.0 | 38.5 | 123.7 |
+| peak RSS, lowest–highest of 10 runs | 3.1–3.2 MB | 2.8–2.8 MB | 3.9–4.0 MB | 9.4–10.1 MB | 11.7–11.8 MB | 3.8–9.1 MB | 3.0–3.0 MB |
 
 #### File, 16 threads (16 × 500,000 records)
 
 | | p8 | NanoLog | fmtlog | Quill | BqLog | Binlog | spdlog |
 |---|---|---|---|---|---|---|---|
 | runs (delivery check) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) | 10 (all OK) |
-| throughput, median | 92.0 M/s | 36.5 M/s | 2.5 M/s | 1.9 M/s | 48.8 M/s | 78.0 M/s | 0.4 M/s |
-| total time, median | 0.087 s | 0.219 s | 3.251 s | 4.288 s | 0.164 s | 0.103 s | 18.871 s |
-| total time, best / worst, s | 0.079 / 0.269 | 0.105 / 0.446 | 3.066 / 3.452 | 3.954 / 4.351 | 0.162 / 0.173 | 0.082 / 0.156 | 18.643 / 19.186 |
-| CPU per run, median | 0.408 s | 3.218 s | 49.525 s | 42.120 s | 2.427 s | 0.797 s | 70.432 s |
-| CPU per run, best / worst, s | 0.399 / 0.469 | 1.502 / 6.684 | 46.908 / 51.141 | 38.762 / 42.692 | 2.318 / 2.555 | 0.571 / 1.236 | 66.920 / 72.245 |
-| CPU per record | 51 ns | 402 ns | 6,191 ns | 5,265 ns | 303 ns | 100 ns | 8,804 ns |
-| cores busy on average, median | 4.7 | 14.9 | 15.3 | 9.8 | 14.8 | 7.7 | 3.8 |
-| data, median | 311.9 MB | 155.9 MB | 884.0 MB | 1101.9 MB | 186.8 MB | 284.5 MB | 961.8 MB |
-| bytes per record | 40.1 | 20.0 | 113.6 | 141.6 | 24.0 | 36.6 | 123.6 |
-| peak RSS, lowest–highest of 10 runs | 3.2–3.3 MB | 3.1–3.2 MB | 4.0–4.4 MB | 9.6–10.4 MB | 19.7–19.9 MB | 8.5–22.0 MB | 3.1–3.2 MB |
+| throughput, median | 122.6 M/s | 34.2 M/s | 2.5 M/s | 1.9 M/s | 48.8 M/s | 80.0 M/s | 0.4 M/s |
+| total time, median | 0.069 s | 0.235 s | 3.263 s | 4.246 s | 0.164 s | 0.100 s | 19.187 s |
+| total time, best / worst, s | 0.044 / 0.120 | 0.085 / 0.382 | 3.089 / 3.405 | 4.034 / 4.409 | 0.161 / 0.174 | 0.084 / 0.127 | 18.901 / 19.438 |
+| CPU per run, median | 0.342 s | 3.534 s | 48.415 s | 41.487 s | 2.321 s | 0.849 s | 72.769 s |
+| CPU per run, best / worst, s | 0.334 / 0.405 | 1.219 / 5.738 | 45.236 / 50.622 | 39.283 / 43.232 | 2.025 / 2.397 | 0.594 / 1.040 | 69.827 / 73.296 |
+| CPU per record | 43 ns | 442 ns | 6,052 ns | 5,186 ns | 290 ns | 106 ns | 9,096 ns |
+| cores busy on average, median | 5.5 | 15.0 | 14.9 | 9.8 | 14.2 | 8.3 | 3.8 |
+| data, median | 218.6 MB | 155.9 MB | 884.0 MB | 1101.9 MB | 186.8 MB | 285.2 MB | 961.8 MB |
+| bytes per record | 28.1 | 20.0 | 113.6 | 141.6 | 24.0 | 36.7 | 123.6 |
+| peak RSS, lowest–highest of 10 runs | 3.3–3.4 MB | 3.1–3.2 MB | 4.0–4.3 MB | 9.6–10.6 MB | 19.7–19.9 MB | 7.0–20.1 MB | 3.2–3.2 MB |
 
 560 runs in all, none failed or timed out. All 280 file runs passed the delivery check; the null-sink runs have no
 check.
