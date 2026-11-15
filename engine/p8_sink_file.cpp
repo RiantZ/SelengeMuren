@@ -440,17 +440,11 @@ bool cp8_sink_file::write_service(const kit::c_lst<s_p8_svc_buf> &ip_buffers)
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void cp8_sink_file::flush()
 {
-    // a compressed data file is synced only after a zstd flush: before it the file has no new complete blocks
-    const bool lb_sync_data = mb_compress ? flush_zstd_if_due() : true;
-
-    if(mo_svc_file.is_open())
+    // no fsync here: writev already gave the data to the kernel, close() syncs the files once; a compressed data file
+    // still needs its due zstd flush to hand the compressed blocks to the kernel
+    if(mb_compress)
     {
-        mo_svc_file.sync();
-    }
-
-    if(lb_sync_data && mo_data_file.is_open())
-    {
-        mo_data_file.sync();
+        flush_zstd_if_due();
     }
 }
 
