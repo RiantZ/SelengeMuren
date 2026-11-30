@@ -1,0 +1,1011 @@
+<!doctype html>
+<!-- p8 logger benchmarks: the numbers of tests/competitors/report.md as charts. Open it in a browser; d3 comes from
+     cdnjs, so the charts need a network connection. The data is the three CSV blocks below. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>p8 Logger Benchmarks</title>
+<style>
+  :root {
+    color-scheme: light;
+    --color-fg: #1b1b1a; --color-fg-muted: #6b6a65; --color-bg: #f9f9f7; --color-panel: #ffffff;
+    --color-border-line: #e4e3dd;
+    --font-anthropic-sans: system-ui, -apple-system, "Segoe UI", sans-serif; --font-anthropic-serif: ui-serif, Georgia, serif;
+    --cds-font-size-caption: 12px; --cds-font-size-body: 14px; --cds-font-size-heading: 18px; --cds-font-size-title: 28px;
+    --cds-font-weight-medium: 600;
+    --cds-gap-xs: 4px; --cds-gap-sm: 8px; --cds-gap-md: 12px; --cds-gap-lg: 16px; --cds-gap-xl: 28px;
+    --cds-pad-md: 12px; --cds-pad-lg: 16px; --cds-radius: 8px;
+    --cds-chart-muted: #b9b8b0; --cds-chart-grid: #e1e0d9; --cds-chart-axis: #c3c2b7; --cds-chart-reference: #898781;
+    --cds-text-secondary: #52514e; --cds-surface-popover: #ffffff; --cds-border: #dddcd6;
+    --cds-shadow-popover: 0 4px 14px rgba(0, 0, 0, 0.12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --color-fg: #f0efec; --color-fg-muted: #a3a29b; --color-bg: #0d0d0d; --color-panel: #1a1a19;
+      --color-border-line: #2c2c2a;
+      --cds-chart-muted: #6b6a65; --cds-chart-grid: #2c2c2a; --cds-chart-axis: #383835; --cds-chart-reference: #898781;
+      --cds-text-secondary: #c3c2b7; --cds-surface-popover: #262624; --cds-border: #383835;
+      --cds-shadow-popover: 0 4px 14px rgba(0, 0, 0, 0.5);
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-fg: #f0efec; --color-fg-muted: #a3a29b; --color-bg: #0d0d0d; --color-panel: #1a1a19;
+    --color-border-line: #2c2c2a;
+    --cds-chart-muted: #6b6a65; --cds-chart-grid: #2c2c2a; --cds-chart-axis: #383835; --cds-chart-reference: #898781;
+    --cds-text-secondary: #c3c2b7; --cds-surface-popover: #262624; --cds-border: #383835;
+    --cds-shadow-popover: 0 4px 14px rgba(0, 0, 0, 0.5);
+  }
+  body { margin: 0; background: var(--color-bg); color: var(--color-fg); font: 14px/1.4 var(--font-anthropic-sans); }
+  .p8-page { max-width: 1120px; margin: 0 auto; padding: 32px 16px 48px; }
+  a { color: inherit; }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script type="text/csv" id="data-cases">
+output,threads,library,runs,throughput_mps,total_median_s,total_best_s,total_worst_s,cpu_median_s,cpu_best_s,cpu_worst_s,cpu_per_record_ns,cores_busy,data_mb,bytes_per_record,rss_min_mb,rss_max_mb
+null,1,p8,10,51.8,0.155,0.149,0.188,0.165,0.154,0.24,21.0,1.1,214.6,28.1,2.9,3.0
+null,1,NanoLog,10,204.2,0.039,0.038,0.04,0.078,0.076,0.079,10.0,2.0,152.8,20.0,2.0,2.0
+null,1,fmtlog,10,3.9,2.069,2.033,2.132,4.111,4.047,4.244,514.0,2.0,861.3,112.8,3.8,3.8
+null,1,Quill,10,2.6,3.062,3.02,3.107,4.63,4.564,4.703,579.0,1.5,1075.2,140.8,6.8,6.8
+null,1,BqLog,10,61.9,0.129,0.128,0.145,0.258,0.255,0.288,32.0,2.0,183.3,24.0,4.6,4.7
+null,1,Binlog,10,39.5,0.203,0.152,0.222,0.333,0.221,0.376,42.0,1.6,306.0,40.1,2.7,3.8
+null,1,spdlog,10,4.5,1.797,1.725,1.845,3.542,3.421,3.612,443.0,2.0,937.7,122.8,2.9,2.9
+null,4,p8,10,194.3,0.041,0.04,0.05,0.173,0.166,0.207,22.0,4.1,215.4,28.1,3.0,3.1
+null,4,NanoLog,10,201.9,0.04,0.039,0.045,0.198,0.195,0.224,25.0,5.0,153.4,20.0,2.5,2.7
+null,4,fmtlog,10,3.6,2.223,2.21,2.233,11.095,11.03,11.143,1387.0,5.0,873.0,113.9,3.9,3.9
+null,4,Quill,10,2.3,3.429,3.408,3.465,10.747,10.66,10.868,1343.0,3.1,1087.7,141.9,8.2,9.4
+null,4,BqLog,10,61.0,0.131,0.129,0.147,0.55,0.534,0.63,69.0,4.2,184.0,24.0,7.7,7.8
+null,4,Binlog,10,48.7,0.165,0.125,0.223,0.711,0.532,1.02,89.0,4.5,324.2,42.3,2.8,2.8
+null,4,spdlog,10,1.3,6.236,6.142,6.312,19.253,19.021,19.454,2407.0,3.1,949.7,123.9,2.9,2.9
+null,8,p8,10,315.9,0.026,0.024,0.04,0.2,0.19,0.263,25.0,7.8,216.4,28.1,3.1,3.1
+null,8,NanoLog,10,196.1,0.041,0.04,0.056,0.365,0.361,0.474,46.0,8.9,154.2,20.0,2.8,2.8
+null,8,fmtlog,10,3.4,2.355,2.346,2.368,21.137,21.004,21.271,2642.0,9.0,876.3,113.7,4.0,4.0
+null,8,Quill,10,2.3,3.524,3.475,3.548,18.452,18.231,18.578,2306.0,5.2,1092.1,141.7,8.9,9.4
+null,8,BqLog,10,60.1,0.133,0.131,0.149,1.06,1.04,1.185,132.0,7.9,184.9,24.0,11.7,11.8
+null,8,Binlog,10,58.3,0.138,0.097,0.276,1.01,0.661,2.281,126.0,7.4,304.6,39.5,2.9,5.9
+null,8,spdlog,10,0.5,17.873,17.604,17.983,67.383,66.665,67.876,8423.0,3.8,953.4,123.7,3.0,3.0
+null,12,p8,10,308.1,0.026,0.025,0.043,0.243,0.235,0.343,30.0,9.2,217.5,28.1,3.2,3.3
+null,12,NanoLog,10,179.2,0.044,0.042,0.056,0.578,0.548,0.684,72.0,12.9,155.1,20.0,2.8,2.8
+null,12,fmtlog,10,3.0,2.663,2.524,2.781,34.407,32.443,35.611,4301.0,12.9,879.1,113.5,3.8,4.0
+null,12,Quill,10,2.0,3.970,3.883,4.025,29.645,28.949,29.997,3706.0,7.5,1095.9,141.5,12.1,12.8
+null,12,BqLog,10,59.8,0.134,0.131,0.141,1.537,1.415,1.709,192.0,11.6,185.9,24.0,15.7,15.8
+null,12,Binlog,10,19.1,0.420,0.371,0.517,5.220,4.496,6.587,652.0,12.4,337.2,43.5,3.4,10.1
+null,12,spdlog,10,0.4,18.004,17.669,18.298,74.396,72.568,75.864,9300.0,4.1,956.5,123.5,3.1,3.1
+null,16,p8,10,275.0,0.029,0.028,0.038,0.305,0.299,0.426,38.0,10.7,218.6,28.1,3.2,3.4
+null,16,NanoLog,10,138.4,0.058,0.044,0.073,0.857,0.655,1.079,107.0,14.9,155.9,20.0,3.0,3.1
+null,16,fmtlog,10,2.4,3.295,3.064,3.531,49.719,46.153,53.055,6215.0,15.1,884.0,113.6,3.8,4.3
+null,16,Quill,10,2.1,3.758,3.606,3.972,36.91,35.443,39.068,4614.0,9.8,1101.9,141.6,9.0,10.0
+null,16,BqLog,10,59.5,0.134,0.133,0.141,1.851,1.689,1.993,231.0,13.5,186.8,24.0,19.7,19.8
+null,16,Binlog,10,24.6,0.325,0.28,0.353,4.75,3.574,5.32,594.0,14.7,302.0,38.8,10.9,23.2
+null,16,spdlog,10,0.5,17.846,17.588,18.266,73.652,71.941,75.334,9206.0,4.1,961.8,123.6,3.1,3.1
+file,1,p8,10,49.7,0.161,0.147,0.174,0.189,0.170,0.225,24.0,1.2,214.6,28.1,2.9,3.0
+file,1,NanoLog,10,109.7,0.074,0.041,0.131,0.14,0.1,0.192,17.0,1.9,152.8,20.0,2.5,2.6
+file,1,fmtlog,10,3.7,2.173,2.16,2.382,4.313,4.283,4.603,539.0,2.0,869.0,113.8,3.8,3.8
+file,1,Quill,10,2.4,3.343,3.309,3.4,4.762,4.684,4.977,595.0,1.4,1082.9,141.8,7.3,11.1
+file,1,BqLog,10,52.2,0.153,0.151,0.173,0.302,0.297,0.326,38.0,2.0,183.3,24.0,4.6,4.7
+file,1,Binlog,10,44.9,0.178,0.17,0.197,0.286,0.278,0.302,36.0,1.6,287.1,37.6,3.2,4.8
+file,1,spdlog,10,3.4,2.38,2.337,2.424,4.085,4.015,4.15,511.0,1.7,945.4,123.8,2.9,2.9
+file,4,p8,10,157.2,0.051,0.043,0.093,0.195,0.175,0.349,24.0,3.9,215.4,28.1,3.0,3.1
+file,4,NanoLog,10,145.5,0.055,0.05,0.206,0.289,0.266,0.901,36.0,5.2,153.4,20.0,2.6,2.7
+file,4,fmtlog,10,3.4,2.353,2.331,2.373,11.685,11.584,11.782,1461.0,5.0,873.0,113.9,3.9,3.9
+file,4,Quill,10,2.1,3.728,3.708,3.773,11.529,11.476,11.701,1441.0,3.1,1087.7,141.9,8.7,9.7
+file,4,BqLog,10,50.2,0.16,0.157,0.17,0.66,0.65,0.751,82.0,4.1,184.0,24.0,7.7,7.7
+file,4,Binlog,10,65.5,0.123,0.081,0.191,0.559,0.367,0.732,70.0,4.5,307.6,40.1,3.4,3.8
+file,4,spdlog,10,1.0,8.082,7.94,8.364,22.944,22.672,23.612,2868.0,2.8,949.7,123.9,3.0,3.0
+file,8,p8,10,184.2,0.043,0.033,0.093,0.236,0.216,0.348,29.0,5.8,216.4,28.1,3.1,3.2
+file,8,NanoLog,10,152.2,0.052,0.05,0.06,0.489,0.465,0.551,61.0,9.3,154.2,20.0,2.8,2.8
+file,8,fmtlog,10,3.2,2.463,2.442,2.504,22.018,21.829,22.331,2752.0,8.9,876.3,113.7,3.9,4.0
+file,8,Quill,10,2.1,3.875,3.847,4.054,20.187,20.05,21.072,2523.0,5.2,1092.1,141.7,9.4,10.1
+file,8,BqLog,10,49.5,0.162,0.159,0.177,1.319,1.248,1.391,165.0,7.8,184.9,24.0,11.7,11.8
+file,8,Binlog,10,61.8,0.13,0.09,0.174,0.81,0.423,1.379,101.0,6.7,297.1,38.5,3.8,9.1
+file,8,spdlog,10,0.4,18.536,18.039,19.118,66.175,61.476,68.549,8272.0,3.6,953.4,123.7,3.0,3.0
+file,12,p8,10,180.0,0.044,0.039,0.064,0.286,0.269,0.465,36.0,6.6,217.5,28.1,3.2,3.3
+file,12,NanoLog,10,57.4,0.140,0.115,0.240,1.798,1.509,2.470,225.0,12.9,155.1,20.0,2.8,2.8
+file,12,fmtlog,10,2.9,2.720,2.632,3.084,35.129,33.949,39.030,4391.0,12.9,879.1,113.5,3.8,4.0
+file,12,Quill,10,1.9,4.330,4.276,4.504,32.300,31.616,33.697,4038.0,7.5,1095.9,141.5,12.3,13.9
+file,12,BqLog,10,49.5,0.162,0.156,0.176,1.868,1.511,1.955,233.0,11.2,185.9,24.0,15.7,15.8
+file,12,Binlog,10,30.0,0.269,0.147,0.336,3.005,1.303,4.088,376.0,11.2,304.6,39.3,4.3,14.0
+file,12,spdlog,10,0.4,19.078,18.651,19.230,72.820,70.294,74.004,9102.0,3.8,956.5,123.5,3.1,3.1
+file,16,p8,10,184.6,0.043,0.038,0.067,0.342,0.331,0.357,43.0,8.0,218.6,28.1,3.3,3.4
+file,16,NanoLog,10,34.2,0.235,0.085,0.382,3.534,1.219,5.738,442.0,15.0,155.9,20.0,3.1,3.2
+file,16,fmtlog,10,2.5,3.263,3.089,3.405,48.415,45.236,50.622,6052.0,14.9,884.0,113.6,4.0,4.3
+file,16,Quill,10,1.9,4.246,4.034,4.409,41.487,39.283,43.232,5186.0,9.8,1101.9,141.6,9.6,10.6
+file,16,BqLog,10,48.8,0.164,0.161,0.174,2.321,2.025,2.397,290.0,14.2,186.8,24.0,19.7,19.9
+file,16,Binlog,10,80.0,0.1,0.084,0.127,0.849,0.594,1.04,106.0,8.3,285.2,36.7,7.0,20.1
+file,16,spdlog,10,0.4,19.187,18.901,19.438,72.769,69.827,73.296,9096.0,3.8,961.8,123.6,3.2,3.2
+</script>
+<script type="text/csv" id="data-cases_prev">
+output,threads,library,runs,throughput_mps,total_median_s,total_best_s,total_worst_s,cpu_median_s,cpu_best_s,cpu_worst_s,cpu_per_record_ns,cores_busy,data_mb,bytes_per_record,rss_min_mb,rss_max_mb
+null,1,p8,10,50.2,0.16,0.147,0.188,0.169,0.152,0.219,21.0,1.1,306.2,40.1,2.8,2.9
+null,1,NanoLog,10,190.5,0.042,0.041,0.046,0.083,0.082,0.091,10.0,2.0,152.8,20.0,2.0,2.0
+null,1,fmtlog,10,4.0,2.024,2.003,2.092,4.045,4.001,4.179,506.0,2.0,869.0,113.8,3.8,3.8
+null,1,Quill,10,2.6,3.05,3.004,3.233,4.599,4.447,4.869,575.0,1.5,1082.9,141.8,6.8,10.6
+null,1,BqLog,10,56.5,0.141,0.132,0.148,0.281,0.259,0.294,35.0,2.0,183.3,24.0,4.6,4.8
+null,1,Binlog,10,33.0,0.242,0.223,0.259,0.414,0.369,0.444,52.0,1.7,339.4,44.4,2.7,2.7
+null,1,spdlog,10,4.2,1.884,1.785,1.953,3.609,3.461,3.702,451.0,1.9,945.4,123.8,2.9,2.9
+null,4,p8,10,155.3,0.052,0.047,0.058,0.206,0.189,0.228,26.0,4.0,307.4,40.1,3.0,3.0
+null,4,NanoLog,10,186.0,0.043,0.041,0.045,0.215,0.205,0.225,27.0,5.0,153.4,20.0,2.6,2.7
+null,4,fmtlog,10,3.6,2.239,2.172,2.274,11.137,10.84,11.31,1392.0,5.0,873.0,113.9,3.8,3.9
+null,4,Quill,10,2.3,3.427,3.353,3.49,10.77,10.481,10.969,1346.0,3.1,1087.7,141.9,8.2,9.3
+null,4,BqLog,10,57.3,0.14,0.132,0.145,0.585,0.548,0.618,73.0,4.2,184.0,24.0,7.7,7.8
+null,4,Binlog,10,47.3,0.169,0.112,0.252,0.776,0.511,1.109,97.0,4.5,335.6,43.8,2.8,4.9
+null,4,spdlog,10,1.3,6.136,6.037,6.69,18.968,18.718,20.354,2371.0,3.1,949.7,123.9,2.9,2.9
+null,8,p8,10,216.2,0.037,0.031,0.057,0.288,0.251,0.412,36.0,7.8,308.9,40.1,3.0,3.1
+null,8,NanoLog,10,192.8,0.042,0.041,0.044,0.367,0.355,0.394,46.0,8.9,154.2,20.0,2.8,2.8
+null,8,fmtlog,10,3.4,2.37,2.352,2.455,21.204,21.096,22.015,2650.0,9.0,876.3,113.7,4.0,4.0
+null,8,Quill,10,2.3,3.549,3.502,3.6,18.581,18.294,18.823,2323.0,5.2,1092.1,141.7,8.9,9.5
+null,8,BqLog,10,57.6,0.139,0.134,0.145,1.109,0.991,1.229,139.0,7.9,184.9,24.0,11.7,11.8
+null,8,Binlog,10,64.0,0.125,0.081,0.171,0.795,0.582,1.353,99.0,7.0,300.7,39.0,3.0,8.6
+null,8,spdlog,10,0.4,18.035,17.64,18.319,68.037,66.999,69.328,8505.0,3.8,953.4,123.7,3.0,3.0
+null,16,p8,10,210.5,0.038,0.034,0.041,0.467,0.439,0.523,58.0,12.5,311.9,40.1,3.2,3.2
+null,16,NanoLog,10,133.3,0.06,0.047,0.095,0.862,0.689,1.401,108.0,14.7,155.9,20.0,3.1,3.2
+null,16,fmtlog,10,2.5,3.223,2.992,3.402,49.236,44.959,51.413,6154.0,15.2,884.0,113.6,4.0,4.3
+null,16,Quill,10,2.1,3.809,3.689,3.971,37.258,36.178,38.921,4657.0,9.8,1101.9,141.6,8.9,10.0
+null,16,BqLog,10,57.3,0.14,0.133,0.143,1.979,1.734,2.131,247.0,14.3,186.8,24.0,19.7,19.8
+null,16,Binlog,10,21.3,0.375,0.357,0.431,5.667,5.349,6.519,708.0,15.1,297.6,38.2,8.1,18.1
+null,16,spdlog,10,0.4,17.89,17.728,18.244,72.477,70.869,73.622,9060.0,4.0,961.8,123.6,3.1,3.1
+file,1,p8,10,35.8,0.224,0.154,0.406,0.218,0.208,0.246,27.0,1.1,306.2,40.1,2.9,3.0
+file,1,NanoLog,10,179.8,0.044,0.042,0.059,0.11,0.104,0.123,14.0,2.5,152.8,20.0,2.5,2.6
+file,1,fmtlog,10,3.6,2.195,2.139,2.259,4.318,4.188,4.46,540.0,2.0,869.0,113.8,3.7,3.8
+file,1,Quill,10,2.4,3.317,3.29,3.336,4.971,4.933,5.005,621.0,1.5,1082.9,141.8,7.3,11.1
+file,1,BqLog,10,48.5,0.165,0.162,0.178,0.327,0.319,0.339,41.0,2.0,183.3,24.0,4.6,4.6
+file,1,Binlog,10,42.2,0.19,0.178,0.202,0.307,0.291,0.327,38.0,1.6,286.6,37.5,2.7,3.8
+file,1,spdlog,10,3.2,2.5,2.409,2.6,4.256,4.102,4.318,532.0,1.7,945.4,123.8,2.9,2.9
+file,4,p8,10,79.6,0.101,0.072,0.235,0.209,0.2,0.22,26.0,2.0,307.3,40.1,3.0,3.1
+file,4,NanoLog,10,150.9,0.053,0.049,0.07,0.281,0.265,0.35,35.0,5.3,153.4,20.0,2.6,2.7
+file,4,fmtlog,10,3.5,2.308,2.287,2.351,11.484,11.382,11.655,1436.0,5.0,873.0,113.9,3.8,3.9
+file,4,Quill,10,2.2,3.695,3.64,3.812,11.463,11.202,11.916,1433.0,3.1,1087.7,141.9,8.7,9.7
+file,4,BqLog,10,47.6,0.168,0.161,0.177,0.697,0.634,0.733,87.0,4.1,184.0,24.0,7.6,7.8
+file,4,Binlog,10,56.3,0.142,0.077,0.208,0.57,0.351,0.792,71.0,4.2,310.5,40.5,3.4,4.1
+file,4,spdlog,10,1.0,8.035,7.717,8.946,22.807,22.074,24.534,2851.0,2.8,949.7,123.9,3.0,3.0
+file,8,p8,10,98.8,0.081,0.074,0.153,0.275,0.252,0.283,34.0,3.4,308.8,40.1,3.1,3.2
+file,8,NanoLog,10,148.1,0.054,0.052,0.056,0.5,0.487,0.523,62.0,9.3,154.2,20.0,2.8,2.8
+file,8,fmtlog,10,3.2,2.476,2.463,2.571,22.085,21.971,22.478,2761.0,8.9,876.3,113.7,3.5,4.0
+file,8,Quill,10,2.1,3.839,3.791,3.897,20.044,19.847,20.372,2506.0,5.2,1092.1,141.7,9.4,9.8
+file,8,BqLog,10,47.8,0.168,0.16,0.179,1.325,1.253,1.446,166.0,7.9,184.9,24.0,11.7,11.8
+file,8,Binlog,10,58.2,0.138,0.097,0.245,0.998,0.631,1.938,125.0,7.1,294.4,38.2,3.8,4.7
+file,8,spdlog,10,0.4,18.468,18.228,18.768,66.417,65.459,67.458,8302.0,3.6,953.4,123.7,3.0,3.0
+file,16,p8,10,92.0,0.087,0.079,0.269,0.408,0.399,0.469,51.0,4.7,311.9,40.1,3.2,3.3
+file,16,NanoLog,10,36.5,0.219,0.105,0.446,3.218,1.502,6.684,402.0,14.9,155.9,20.0,3.1,3.2
+file,16,fmtlog,10,2.5,3.251,3.066,3.452,49.525,46.908,51.141,6191.0,15.3,884.0,113.6,4.0,4.4
+file,16,Quill,10,1.9,4.288,3.954,4.351,42.12,38.762,42.692,5265.0,9.8,1101.9,141.6,9.6,10.4
+file,16,BqLog,10,48.8,0.164,0.162,0.173,2.427,2.318,2.555,303.0,14.8,186.8,24.0,19.7,19.9
+file,16,Binlog,10,78.0,0.103,0.082,0.156,0.797,0.571,1.236,100.0,7.7,284.5,36.6,8.5,22.0
+file,16,spdlog,10,0.4,18.871,18.643,19.186,70.432,66.92,72.245,8804.0,3.8,961.8,123.6,3.1,3.2
+</script>
+<script type="text/csv" id="data-ablation">
+threads,variant,step,description,throughput_median_mps,throughput_mean_mps,total_median_s,total_q1_s,total_q3_s,total_best_s,total_worst_s,cpu_per_record_ns
+1,v0_old,0,Code of 2026-11-12 (5666a70),49.5,49.4,0.202,0.192,0.209,0.187,0.241,28.4
+1,v1_nofsync,1,+ fsync only on close (f626280),50.1,50.4,0.199,0.194,0.203,0.185,0.211,23.8
+1,v2_ring,2,+ lock-free free-buffer ring (9ef95f2),49.0,48.3,0.204,0.202,0.217,0.196,0.229,25.2
+1,v3_current,3,+ record trim: current code (420ba27),49.6,49.2,0.201,0.197,0.211,0.182,0.225,23.3
+1,x_no_nofsync,,Current minus the fsync change,44.9,45.0,0.223,0.204,0.241,0.194,0.265,31.9
+1,x_no_ring,,Current minus the ring,49.6,49.0,0.202,0.200,0.207,0.191,0.223,23.1
+2,v0_old,0,Code of 2026-11-12 (5666a70),94.4,94.4,0.106,0.103,0.108,0.097,0.123,26.4
+2,v1_nofsync,1,+ fsync only on close (f626280),95.3,94.7,0.105,0.103,0.107,0.098,0.115,25.0
+2,v2_ring,2,+ lock-free free-buffer ring (9ef95f2),95.9,95.4,0.104,0.102,0.108,0.096,0.115,24.8
+2,v3_current,3,+ record trim: current code (420ba27),93.3,92.6,0.107,0.105,0.111,0.102,0.114,24.9
+2,x_no_nofsync,,Current minus the fsync change,92.7,89.9,0.108,0.105,0.113,0.101,0.148,26.8
+2,x_no_ring,,Current minus the ring,93.3,90.5,0.107,0.105,0.117,0.101,0.136,23.9
+4,v0_old,0,Code of 2026-11-12 (5666a70),109.1,104.4,0.092,0.091,0.092,0.086,0.146,26.7
+4,v1_nofsync,1,+ fsync only on close (f626280),151.8,135.2,0.066,0.063,0.100,0.062,0.117,28.7
+4,v2_ring,2,+ lock-free free-buffer ring (9ef95f2),155.4,149.8,0.064,0.063,0.067,0.061,0.105,28.3
+4,v3_current,3,+ record trim: current code (420ba27),151.0,153.2,0.066,0.060,0.067,0.058,0.090,28.0
+4,x_no_nofsync,,Current minus the fsync change,147.8,144.1,0.068,0.066,0.074,0.061,0.089,26.8
+4,x_no_ring,,Current minus the ring,154.3,149.9,0.065,0.062,0.070,0.061,0.086,28.3
+8,v0_old,0,Code of 2026-11-12 (5666a70),98.0,93.9,0.102,0.094,0.116,0.092,0.183,33.9
+8,v1_nofsync,1,+ fsync only on close (f626280),146.2,155.4,0.068,0.055,0.074,0.055,0.078,46.1
+8,v2_ring,2,+ lock-free free-buffer ring (9ef95f2),128.5,137.5,0.078,0.057,0.086,0.056,0.095,47.0
+8,v3_current,3,+ record trim: current code (420ba27),198.7,191.6,0.050,0.049,0.054,0.047,0.075,32.7
+8,x_no_nofsync,,Current minus the fsync change,139.4,134.9,0.072,0.070,0.076,0.068,0.120,30.3
+8,x_no_ring,,Current minus the ring,182.6,171.8,0.055,0.048,0.071,0.047,0.112,36.0
+16,v0_old,0,Code of 2026-11-12 (5666a70),100.6,96.5,0.099,0.097,0.112,0.095,0.132,52.9
+16,v1_nofsync,1,+ fsync only on close (f626280),144.7,139.9,0.069,0.067,0.071,0.064,0.155,59.8
+16,v2_ring,2,+ lock-free free-buffer ring (9ef95f2),137.2,136.2,0.073,0.070,0.076,0.069,0.084,59.0
+16,v3_current,3,+ record trim: current code (420ba27),175.2,167.8,0.057,0.056,0.062,0.054,0.080,48.0
+16,x_no_nofsync,,Current minus the fsync change,133.7,128.3,0.075,0.071,0.091,0.067,0.109,44.0
+16,x_no_ring,,Current minus the ring,179.1,169.9,0.056,0.055,0.058,0.053,0.096,48.4
+</script>
+<script>
+// stand-in for the dashboard runtime the page was written for: datasets from the CSV blocks, calculations on demand,
+// drawings run on load and again when the width changes
+window.dash = (() => {
+  const dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+    && document.documentElement.dataset.theme !== 'light';
+  const calcs = {}, draws = {}, cache = {};
+  function data(id) {
+    if (cache[id]) return cache[id];
+    const block = document.getElementById(`data-${id}`);
+    if (block && window.d3) return (cache[id] = { status: 'ok', data: d3.csvParse(block.textContent.trim()) });
+    const c = calcs[id];
+    if (c) {
+      const inputs = c.inputs.map(data);
+      if (inputs.some((d) => d.status !== 'ok')) return { status: 'error', data: [] };
+      return (cache[id] = { status: 'ok', data: c.fn(...inputs.map((d) => d.data)) });
+    }
+    return { status: 'error', data: [] };
+  }
+  function run(name) {
+    const fn = draws[name];
+    if (!fn) return;
+    for (const el of document.querySelectorAll(`[data-draw="${name}"]`)) {
+      if (el.closest('[hidden]')) continue;
+      try { fn(el); } catch (e) { console.error(`drawing ${name}:`, e); }
+    }
+  }
+  function runAll() { for (const name of Object.keys(draws)) run(name); }
+  let timer = 0, width = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (window.innerWidth !== width) { width = window.innerWidth; runAll(); } }, 150);
+  });
+  window.addEventListener('load', () => { width = window.innerWidth; runAll(); });
+  return {
+    data,
+    calc: (id, o) => { calcs[id] = o; },
+    draw: (name, fn) => { if (fn) draws[name] = fn; else run(name); },
+    colors: dark
+      ? ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767']
+      : ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#e34948'],
+  };
+})();
+</script>
+</head>
+<body>
+<main class="p8-page">
+<style>
+  /* Layout: a single reading column of sections; charts in two-up grids that stack below ~640px */
+  .p8r { display: flex; flex-direction: column; gap: var(--cds-gap-xl); color: var(--color-fg); font-family: var(--font-anthropic-sans); }
+  .p8r h1 { margin: 0; font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); text-wrap: balance; }
+  .p8r h2 { margin: 0; font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); text-wrap: balance; }
+  .p8r h3 { margin: 0; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); }
+  .p8r p { margin: 0; }
+  .p8-head { display: flex; flex-direction: column; gap: var(--cds-gap-sm); }
+  .p8-eyebrow { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); letter-spacing: 0.04em; text-transform: uppercase; }
+  .p8-lede { font-size: var(--cds-font-size-body); max-width: 72ch; line-height: 1.5; }
+  .p8-cond { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); max-width: 90ch; line-height: 1.5; }
+  .p8-section { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
+  .p8-caption { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); max-width: 80ch; line-height: 1.5; }
+  .p8-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--cds-gap-md); }
+  .p8-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); min-width: 0; display: flex; flex-direction: column; gap: var(--cds-gap-sm); }
+  .p8-kpi-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .p8-kpi-value { font-size: 2rem; line-height: 1.1; font-weight: var(--cds-font-weight-medium); }
+  .p8-kpi-unit { font-size: var(--cds-font-size-body); color: var(--color-fg-muted); font-weight: 400; }
+  .p8-kpi-sub { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); line-height: 1.45; }
+  .p8-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cds-gap-md); }
+  .p8-controls-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .p8-seg { display: inline-flex; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); overflow: hidden; }
+  .p8-seg button { font: inherit; font-size: var(--cds-font-size-caption); padding: 6px 14px; border: 0; background: transparent; color: var(--color-fg); cursor: pointer; }
+  .p8-seg button + button { border-left: 1px solid var(--color-border-line); }
+  .p8-seg button[aria-pressed="true"] { background: var(--color-fg); color: var(--color-bg); }
+  .p8-seg button:focus-visible { outline: 2px solid var(--color-fg); outline-offset: -3px; }
+  .p8-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--cds-gap-md); }
+  .p8-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm) var(--cds-gap-lg); font-size: var(--cds-font-size-caption); color: var(--cds-text-secondary); }
+  .p8-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .p8-sw { display: inline-block; width: 14px; height: 3px; border-radius: 2px; background: var(--cds-chart-muted); }
+  .p8-sw.dot { width: 9px; height: 9px; border-radius: 50%; }
+  .p8-chart { position: relative; min-height: 260px; min-width: 0; }
+  .p8-chart.short { min-height: 220px; }
+  .p8-chart.spread { min-height: 140px; }
+  .p8-chart svg { display: block; overflow: visible; }
+  .p8-chart svg:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 2px; border-radius: 4px; }
+  .p8-state { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); padding: var(--cds-pad-md) 0; }
+  .p8-grid { stroke: var(--cds-chart-grid); stroke-width: 1; }
+  .p8-axis { stroke: var(--cds-chart-axis); stroke-width: 1; }
+  .p8-ref { stroke: var(--cds-chart-reference); stroke-width: 1; }
+  .p8-tick, .p8-axis-title, .p8-ref-label { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); }
+  .p8-endlabel, .p8-rowlabel { fill: var(--color-fg); font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); }
+  .p8-value { fill: var(--color-fg-muted); font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); font-variant-numeric: tabular-nums; }
+  .p8-leader { stroke: var(--cds-chart-axis); stroke-width: 1; }
+  .p8-cross { stroke: var(--cds-chart-axis); stroke-width: 1; }
+  .p8-ring { stroke: var(--color-panel); stroke-width: 2; }
+  .p8-hover { fill: var(--cds-chart-grid); fill-opacity: 0; }
+  .p8-hover.on { fill-opacity: 0.55; }
+  .p8-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--cds-gap-md); }
+  .p8-panel { display: flex; flex-direction: column; gap: var(--cds-gap-xs); min-width: 0; position: relative; }
+  .p8-panel-title { font-size: var(--cds-font-size-caption); color: var(--cds-text-secondary); }
+  .p8-tip { position: absolute; z-index: 5; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: 8px 10px; font-size: var(--cds-font-size-caption); min-width: 140px; display: flex; flex-direction: column; gap: 4px; }
+  .p8-tip[hidden] { display: none; }
+  .p8-tip-title { color: var(--cds-text-secondary); }
+  .p8-tip-row { display: grid; grid-template-columns: 14px auto 1fr; align-items: center; gap: 8px; }
+  .p8-tip-row strong { font-variant-numeric: tabular-nums; font-weight: var(--cds-font-weight-medium); color: var(--color-fg); }
+  .p8-tip-row span:last-child { color: var(--cds-text-secondary); }
+  .p8-key { display: inline-block; width: 14px; height: 2px; border-radius: 1px; }
+  .p8-waits { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--cds-gap-sm) var(--cds-gap-lg); margin: 0; padding: 0; list-style: none; font-size: var(--cds-font-size-caption); line-height: 1.45; }
+  .p8-waits li { display: grid; grid-template-columns: 10px 1fr; gap: 8px; align-items: baseline; min-width: 0; }
+  .p8-waits b { font-weight: var(--cds-font-weight-medium); }
+  .p8-table-wrap { overflow-x: auto; min-width: 0; }
+  .p8-table { border-collapse: collapse; width: 100%; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+  .p8-table th, .p8-table td { padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+  .p8-table th { font-weight: var(--cds-font-weight-medium); color: var(--cds-text-secondary); vertical-align: bottom; white-space: normal; min-width: 70px; }
+  .p8-table th:first-child, .p8-table td:first-child { text-align: left; }
+  .p8-table td.p8-lib { text-align: left; }
+  .p8-details summary { cursor: pointer; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); }
+  .p8-details[open] summary { margin-bottom: var(--cds-gap-md); }
+  .p8-foot { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); line-height: 1.5; max-width: 90ch; }
+  .p8-foot code, .p8r .p8-cond code, .p8-caption code { font-size: 0.95em; }
+  @media print { .p8-controls { display: none; } }
+</style>
+
+<div class="p8r">
+  <header class="p8-head" id="summary">
+    <p class="p8-eyebrow">p8 · tests/competitors · measured 15 and 19 Nov 2026</p>
+    <h1>p8 Logger Benchmarks</h1>
+    <p class="p8-lede">p8 logs against six fast C/C++ loggers, with 1, 4, 8, 12 and 16 writer threads. With a file, p8 is the fastest logger at <b data-draw="lead_p8" data-source="leaders" data-field="threads">—</b> threads, and <span data-draw="lead_other" data-source="leaders" data-field="leader">—</span>. From 4 threads up p8 also uses the least CPU per record.</p>
+    <p class="p8-cond">Apple M4 Max (12 performance + 4 efficiency cores), 64 GB, macOS 26.6.2, Apple clang 17 <code>-O2</code>. 8 million measured records per run after a 10,000-record warmup per thread, 1 MB of log buffers wherever a library allows it, 10 runs per case with 30 s idle between cases. Branch <code>lau/competitors</code>, commit <code>420ba27</code>; the 12-thread cases and p8 with a file were measured on 19 Nov with the same code and the same kit, p8 with a file in 10 rounds that alternate between the thread counts. Every file run passed a check that reads the file back and finds every record.</p>
+  </header>
+
+  <section class="p8-section" id="headline">
+    <div class="p8-kpis">
+      <div class="p8-card" id="kpi-file8">
+        <span class="p8-kpi-label">File, 8 threads</span>
+        <span class="p8-kpi-value"><span data-draw="cell" data-fmt="f1" data-source="cases" data-field="throughput_mps" data-where="output=file&amp;threads=8&amp;library=p8">—</span> <span class="p8-kpi-unit">M records/s</span></span>
+        <span class="p8-kpi-sub">p8, <span data-draw="cell" data-fmt="f2" data-source="p8_vs_nanolog" data-field="speedup" data-where="output=file&amp;threads=8">—</span>× NanoLog (<span data-draw="cell" data-fmt="f1" data-source="cases" data-field="throughput_mps" data-where="output=file&amp;threads=8&amp;library=NanoLog">—</span> M/s)</span>
+      </div>
+      <div class="p8-card" id="kpi-file16">
+        <span class="p8-kpi-label">File, 16 threads</span>
+        <span class="p8-kpi-value"><span data-draw="cell" data-fmt="f1" data-source="cases" data-field="throughput_mps" data-where="output=file&amp;threads=16&amp;library=p8">—</span> <span class="p8-kpi-unit">M records/s</span></span>
+        <span class="p8-kpi-sub">p8; next are Binlog at <span data-draw="cell" data-fmt="f1" data-source="cases" data-field="throughput_mps" data-where="output=file&amp;threads=16&amp;library=Binlog">—</span> and NanoLog at <span data-draw="cell" data-fmt="f1" data-source="cases" data-field="throughput_mps" data-where="output=file&amp;threads=16&amp;library=NanoLog">—</span> M/s</span>
+      </div>
+      <div class="p8-card" id="kpi-cpu16">
+        <span class="p8-kpi-label">CPU per record, file, 16 threads</span>
+        <span class="p8-kpi-value"><span data-draw="cell" data-fmt="f0" data-source="cases" data-field="cpu_per_record_ns" data-where="output=file&amp;threads=16&amp;library=p8">—</span> <span class="p8-kpi-unit">ns</span></span>
+        <span class="p8-kpi-sub">p8 on <span data-draw="cell" data-fmt="f1" data-source="cases" data-field="cores_busy" data-where="output=file&amp;threads=16&amp;library=p8">—</span> busy cores; NanoLog <span data-draw="cell" data-fmt="f0" data-source="cases" data-field="cpu_per_record_ns" data-where="output=file&amp;threads=16&amp;library=NanoLog">—</span> ns on <span data-draw="cell" data-fmt="f1" data-source="cases" data-field="cores_busy" data-where="output=file&amp;threads=16&amp;library=NanoLog">—</span></span>
+      </div>
+      <div class="p8-card" id="kpi-gain">
+        <span class="p8-kpi-label">p8 since 12 Nov, file, 8 threads</span>
+        <span class="p8-kpi-value"><span data-draw="cell" data-fmt="f2" data-source="p8_gain" data-field="gain" data-where="output=file&amp;threads=8">—</span>× <span class="p8-kpi-unit">faster</span></span>
+        <span class="p8-kpi-sub"><span data-draw="cell" data-fmt="f1" data-source="cases_prev" data-field="throughput_mps" data-where="output=file&amp;threads=8&amp;library=p8">—</span> → <span data-draw="cell" data-fmt="f1" data-source="cases" data-field="throughput_mps" data-where="output=file&amp;threads=8&amp;library=p8">—</span> M/s: no fsync on every worker cycle, smaller records</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="p8-controls" id="output-filter">
+    <span class="p8-controls-label">Output for the charts below</span>
+    <div class="p8-seg" role="group" aria-label="Output">
+      <button type="button" class="p8-out" data-out="file" aria-pressed="true">File</button>
+      <button type="button" class="p8-out" data-out="null" aria-pressed="false">Null sink</button>
+    </div>
+    <span class="p8-controls-label">File: the library writes and syncs its normal file. Null sink: it does everything but the write.</span>
+  </div>
+
+  <section class="p8-section" id="throughput">
+    <h2>Throughput by writer threads</h2>
+    <p class="p8-caption">Median of 10 runs, millions of records per second, from the end of the warmup until the last record is written and synced. The three text loggers are too slow for this scale; they are in <a href="#text-loggers">Text loggers</a>. p8 with a file is the median of runs that alternate between the thread counts: run 10 in a row, its medians depended on when the series ran.</p>
+    <div class="p8-legend" aria-hidden="true">
+      <span><i class="p8-sw" data-lib="p8"></i>p8</span>
+      <span><i class="p8-sw" data-lib="NanoLog"></i>NanoLog</span>
+      <span><i class="p8-sw" data-lib="BqLog"></i>BqLog</span>
+      <span><i class="p8-sw" data-lib="Binlog"></i>Binlog</span>
+    </div>
+    <div class="p8-card">
+      <div class="p8-chart" id="chart-throughput" data-draw="thr" data-source="cases"></div>
+    </div>
+  </section>
+
+  <section class="p8-section" id="cpu">
+    <h2>What the waiting costs</h2>
+    <p class="p8-caption">Writers produce records faster than any library writes them out, so with 1 MB of buffers they spend most of a run waiting for space. A writer that spins keeps its core busy; a writer that sleeps does not.</p>
+    <div class="p8-legend" aria-hidden="true">
+      <span><i class="p8-sw" data-lib="p8"></i>p8</span>
+      <span><i class="p8-sw" data-lib="NanoLog"></i>NanoLog</span>
+      <span><i class="p8-sw" data-lib="BqLog"></i>BqLog</span>
+      <span><i class="p8-sw" data-lib="Binlog"></i>Binlog</span>
+    </div>
+    <div class="p8-grid2">
+      <div class="p8-card">
+        <h3>CPU per record, ns</h3>
+        <p class="p8-caption">CPU time of every thread of the process during the run, divided by 8 million. Log scale.</p>
+        <div class="p8-chart" id="chart-cpu" data-draw="cpu" data-source="cases"></div>
+      </div>
+      <div class="p8-card">
+        <h3>Cores busy on average</h3>
+        <p class="p8-caption">CPU time divided by the run's wall time. The machine has 16 cores.</p>
+        <div class="p8-chart" id="chart-cores" data-draw="cores" data-source="cases"></div>
+      </div>
+    </div>
+    <ul class="p8-waits" id="how-they-wait">
+      <li><i class="p8-sw dot" data-lib="p8"></i><span><b>p8</b> sleeps in the kernel in a first-in first-out queue; the background thread hands a freed buffer to the oldest waiter and wakes it.</span></li>
+      <li><i class="p8-sw dot" data-lib="NanoLog"></i><span><b>NanoLog</b> spins: it rereads the background thread's position with no pause and no yield.</span></li>
+      <li><i class="p8-sw dot" data-lib="BqLog"></i><span><b>BqLog</b> loops on <code>sched_yield()</code>, a system call on every turn; the thread never sleeps.</span></li>
+      <li><i class="p8-sw dot" data-lib="Binlog"></i><span><b>Binlog</b> does not wait: it opens another queue and keeps writing, so its memory grows.</span></li>
+      <li><i class="p8-sw dot" data-lib="fmtlog"></i><span><b>fmtlog</b> spins on a retry; <b>Quill</b> sleeps 800 ns between retries; <b>spdlog</b> sleeps on one mutex shared by every writer.</span></li>
+    </ul>
+  </section>
+
+  <section class="p8-section" id="spread">
+    <h2>Best, median and worst run</h2>
+    <p class="p8-caption">Total time of each of the 10 runs, in milliseconds: the line spans the best and the worst run, the dot is the median. A long line means the library is uneven under this load. p8's writers sleep and are woken by the kernel, so some of its file runs wait longer than others.</p>
+    <div class="p8-card">
+      <div class="p8-chart spread" id="chart-spread" data-draw="spread" data-source="cases"></div>
+    </div>
+  </section>
+
+  <section class="p8-section" id="footprint">
+    <h2>Bytes written and memory held</h2>
+    <div class="p8-grid2">
+      <div class="p8-card">
+        <h3>Bytes per record, 8 threads</h3>
+        <p class="p8-caption">What the library writes or counts, warmup included, divided by all records. Text loggers write formatted lines.</p>
+        <div class="p8-chart short" id="chart-bytes" data-draw="bytes" data-source="cases"></div>
+      </div>
+      <div class="p8-card">
+        <h3>Peak RSS, 16 threads, MB</h3>
+        <p class="p8-caption">Largest resident memory of the process over 10 runs. Binlog's queues are not bounded.</p>
+        <div class="p8-chart short" id="chart-rss" data-draw="rss" data-source="cases"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="p8-section" id="then-and-now">
+    <h2>p8 against its run of 12 November</h2>
+    <p class="p8-caption">Median throughput of p8 in the same benchmark on 12 Nov 2026 (commit <code>1ee0748</code>) and now (commit <code>420ba27</code>: the null sink on 15 Nov, the file on 19 Nov). The 12 Nov file runs were 10 in a row, so part of the file gain from 4 threads up may come from the alternating runs. A record now takes <span data-draw="cell" data-fmt="f1" data-source="cases" data-field="bytes_per_record" data-where="output=file&amp;threads=8&amp;library=p8">—</span> bytes instead of <span data-draw="cell" data-fmt="f1" data-source="cases_prev" data-field="bytes_per_record" data-where="output=file&amp;threads=8&amp;library=p8">—</span>, the file sink syncs only when it closes, and free buffers sit in a lock-free ring.</p>
+    <div class="p8-legend" aria-hidden="true">
+      <span><i class="p8-sw dot p8-sw-prev"></i>12 Nov</span>
+      <span><i class="p8-sw dot" data-lib="p8"></i>Now</span>
+    </div>
+    <div class="p8-card">
+      <div class="p8-chart short" id="chart-then-now" data-draw="then_now" data-source="cases cases_prev p8_gain"></div>
+    </div>
+  </section>
+
+  <section class="p8-section" id="what-changed">
+    <h2>What made p8 faster with a file</h2>
+    <p class="p8-caption">A separate experiment on 15 Nov: six p8 builds, file sink, 10 million records, 1 MB of buffers, 15 rounds with the builds in random order in each round. The lines add the three changes one by one; the table takes each one out of the current code.</p>
+    <div class="p8-legend" aria-hidden="true">
+      <span><i class="p8-sw p8-step" data-step="0"></i>Code of 12 Nov</span>
+      <span><i class="p8-sw p8-step" data-step="1"></i>+ fsync only on close</span>
+      <span><i class="p8-sw p8-step" data-step="2"></i>+ lock-free buffer ring</span>
+      <span><i class="p8-sw p8-step" data-step="3"></i>+ smaller records (current)</span>
+    </div>
+    <div class="p8-grid2">
+      <div class="p8-card">
+        <h3>Throughput, median of 15 runs, M records/s</h3>
+        <div class="p8-chart" id="chart-ablation" data-draw="ablation" data-source="ablation"></div>
+      </div>
+      <div class="p8-card">
+        <h3>Current code without one change</h3>
+        <p class="p8-caption">Change of the median throughput against the current code, %. Without the smaller records is the ring step above.</p>
+        <div class="p8-table-wrap">
+          <table class="p8-table" id="table-ablation" data-source="ablation_loss" data-row-key="threads">
+            <thead><tr><th data-field="threads">Threads</th><th data-field="current">Current, M/s</th><th data-field="no_fsync_pct">Without fsync change</th><th data-field="no_ring_pct">Without ring</th><th data-field="no_trim_pct">Without smaller records</th></tr></thead>
+            <tbody data-draw="ablation_rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="p8-section" id="text-loggers">
+    <h2>Text loggers</h2>
+    <p class="p8-caption">fmtlog and Quill format text lines on their background thread; spdlog formats the message on the writer and the line on its background thread. Median throughput in M records/s.</p>
+    <div class="p8-card">
+      <div class="p8-table-wrap">
+        <table class="p8-table" id="table-text" data-source="text_loggers" data-row-key="library">
+          <thead><tr><th data-field="library">Library</th><th data-field="null_1">Null sink, 1 thread</th><th data-field="null_16">Null sink, 16 threads</th><th data-field="file_1">File, 1 thread</th><th data-field="file_16">File, 16 threads</th><th data-field="cpu_file_16">CPU per record, file, 16 threads, ns</th></tr></thead>
+          <tbody data-draw="text_rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <details class="p8-details" id="all-numbers">
+    <summary>All 70 cases in one table</summary>
+    <div class="p8-table-wrap">
+      <table class="p8-table" id="table-all" data-source="cases" data-row-key="output,threads,library">
+        <thead><tr>
+          <th data-field="output">Output</th><th data-field="threads">Threads</th><th data-field="library">Library</th>
+          <th data-field="throughput_mps">Throughput, M/s</th><th data-field="total_median_s">Total, median, s</th>
+          <th data-field="total_best_s">Best, s</th><th data-field="total_worst_s">Worst, s</th>
+          <th data-field="cpu_per_record_ns">CPU per record, ns</th><th data-field="cores_busy">Cores busy</th>
+          <th data-field="bytes_per_record">Bytes per record</th><th data-field="rss_max_mb">Peak RSS, MB</th>
+        </tr></thead>
+        <tbody data-draw="all_rows"></tbody>
+      </table>
+    </div>
+  </details>
+
+  <p class="p8-foot" id="sources-note">Numbers come from <code>tests/competitors/report.md</code> in the p8 repository (commit <code>8ccc942</code> for 15 Nov, <code>5666a70</code> for 12 Nov; the 12-thread cases and p8 with a file, measured on 19 Nov, were added to it afterwards), which also describes each library's setup, patches and buffer sizes. NanoLog with a file at one thread ran in two modes on 15 Nov: a few of its 10 runs were as fast as its null-sink runs and the rest much slower, so its median is low and its best run is far ahead of it.</p>
+</div>
+
+<script>
+// ---- calculations shown in Sources ----
+dash.calc('p8_vs_nanolog', {
+  title: 'p8 against NanoLog',
+  description: 'p8 throughput divided by NanoLog throughput, per output and thread count.',
+  inputs: ['cases'],
+  fn: (cases) => {
+    const out = [];
+    for (const r of cases.filter((c) => c.library === 'p8')) {
+      const n = cases.find((c) => c.library === 'NanoLog' && c.output === r.output && c.threads === r.threads);
+      if (n) out.push({ output: r.output, threads: r.threads, speedup: Math.round((+r.throughput_mps / +n.throughput_mps) * 100) / 100 });
+    }
+    return out;
+  },
+});
+
+dash.calc('p8_gain', {
+  title: 'p8 now against 12 Nov',
+  description: 'p8 median throughput now divided by its median throughput on 12 Nov, per output and thread count.',
+  inputs: ['cases', 'cases_prev'],
+  fn: (now, before) => {
+    const out = [];
+    for (const r of now.filter((c) => c.library === 'p8')) {
+      const b = before.find((c) => c.library === 'p8' && c.output === r.output && c.threads === r.threads);
+      if (b) out.push({ output: r.output, threads: r.threads, before: +b.throughput_mps, now: +r.throughput_mps, gain: Math.round((+r.throughput_mps / +b.throughput_mps) * 100) / 100 });
+    }
+    return out;
+  },
+});
+
+dash.calc('leaders', {
+  title: 'Fastest library per case',
+  description: 'The library with the highest median throughput for each output and thread count.',
+  inputs: ['cases'],
+  fn: (cases) => {
+    const out = [];
+    for (const o of ['null', 'file']) {
+      for (const t of ['1', '4', '8', '12', '16']) {
+        const rs = cases.filter((c) => c.output === o && c.threads === t);
+        if (!rs.length) continue;
+        const best = rs.reduce((a, b) => (+b.throughput_mps > +a.throughput_mps ? b : a));
+        out.push({ output: o, threads: t, leader: best.library, throughput_mps: +best.throughput_mps });
+      }
+    }
+    return out;
+  },
+});
+
+dash.calc('text_loggers', {
+  title: 'Text loggers in one table',
+  description: 'Median throughput of fmtlog, Quill and spdlog at 1 and 16 threads, and CPU per record with a file at 16 threads.',
+  inputs: ['cases'],
+  fn: (cases) => {
+    const get = (lib, o, t, f) => { const r = cases.find((c) => c.library === lib && c.output === o && c.threads === t); return r ? +r[f] : null; };
+    return ['fmtlog', 'Quill', 'spdlog'].map((lib) => ({
+      library: lib,
+      null_1: get(lib, 'null', '1', 'throughput_mps'),
+      null_16: get(lib, 'null', '16', 'throughput_mps'),
+      file_1: get(lib, 'file', '1', 'throughput_mps'),
+      file_16: get(lib, 'file', '16', 'throughput_mps'),
+      cpu_file_16: get(lib, 'file', '16', 'cpu_per_record_ns'),
+    }));
+  },
+});
+
+dash.calc('ablation_loss', {
+  title: 'p8 without one change',
+  description: 'Median throughput of the current code, and how much it changes, in %, when one change is taken out. Without the smaller records is the build with the first two changes only.',
+  inputs: ['ablation'],
+  fn: (ablation) => {
+    const ts = [...new Set(ablation.map((r) => r.threads))];
+    const v = (t, name) => { const r = ablation.find((a) => a.threads === t && a.variant === name); return r ? +r.throughput_median_mps : NaN; };
+    const pct = (x, base) => Math.round((x / base - 1) * 100);
+    return ts.map((t) => {
+      const cur = v(t, 'v3_current');
+      return { threads: t, current: cur, no_fsync_pct: pct(v(t, 'x_no_nofsync'), cur), no_ring_pct: pct(v(t, 'x_no_ring'), cur), no_trim_pct: pct(v(t, 'v2_ring'), cur) };
+    });
+  },
+});
+</script>
+
+<script>
+(() => {
+  const LIBS = ['p8', 'NanoLog', 'BqLog', 'Binlog', 'fmtlog', 'Quill', 'spdlog'];
+  const BINARY = ['p8', 'NanoLog', 'BqLog', 'Binlog'];
+  const TEXT = ['fmtlog', 'Quill', 'spdlog'];
+  const THREADS = ['1', '4', '8', '12', '16'];
+  const MACHINE_CORES = 16;
+  const STEP_OPACITY = [0.3, 0.5, 0.72, 1];
+  const libColor = (lib) => dash.colors[LIBS.indexOf(lib) % dash.colors.length];
+  const state = { output: 'file' };
+  const OUT_NAME = { file: 'file', null: 'null sink' };
+
+  // ---- helpers ----
+  const f0 = d3.format(',.0f');
+  const f1 = d3.format(',.1f');
+  const f2 = d3.format('.2f');
+  const FMT = { f0, f1, f2 };
+  const plain = (v, digits) => (Number.isFinite(v) ? v.toFixed(digits) : '—');
+  const signed = (v) => (Number.isFinite(v) ? `${v > 0 ? '+' : ''}${v}%` : '—');
+
+  function ready(el, ids) {
+    const st = ids.map((id) => dash.data(id).status);
+    if (st.every((s) => s === 'ok')) return true;
+    el.replaceChildren();
+    const p = document.createElement('p');
+    p.className = 'p8-state';
+    p.textContent = st.includes('error') ? 'Failed to load' : '—';
+    el.append(p);
+    return false;
+  }
+  const casesOf = (o) => dash.data('cases').data.filter((r) => r.output === o);
+  const cell = (rows, lib, t, f) => { const r = rows.find((x) => x.library === lib && x.threads === t); return r ? +r[f] : NaN; };
+
+  function textWidth(svg, strings, cls) {
+    const t = svg.append('text').attr('class', cls).style('visibility', 'hidden');
+    let w = 0;
+    for (const s of strings) { t.text(s); w = Math.max(w, t.node().getComputedTextLength()); }
+    t.remove();
+    return w;
+  }
+  function makeTip(host) {
+    const tip = document.createElement('div');
+    tip.className = 'p8-tip';
+    tip.hidden = true;
+    host.append(tip);
+    return tip;
+  }
+  function fillTip(tip, title, items) {
+    tip.replaceChildren();
+    const h = document.createElement('div');
+    h.className = 'p8-tip-title';
+    h.textContent = title;
+    tip.append(h);
+    for (const it of items) {
+      const row = document.createElement('div');
+      row.className = 'p8-tip-row';
+      const key = document.createElement('span');
+      key.className = 'p8-key';
+      key.style.background = it.color;
+      if (it.opacity !== undefined) key.style.opacity = it.opacity;
+      const v = document.createElement('strong');
+      v.textContent = it.value;
+      const l = document.createElement('span');
+      l.textContent = it.label;
+      row.append(key, v, l);
+      tip.append(row);
+    }
+  }
+  function placeTip(host, tip, x, y) {
+    tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight, W = host.clientWidth;
+    let left = x + 14;
+    if (left + w > W) left = x - w - 14;
+    left = Math.max(0, left);
+    const top = Math.max(0, Math.min(y - h / 2, host.clientHeight - h));
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  }
+  function logTicks([lo, hi]) {
+    const out = [];
+    for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) {
+      for (const m of [1, 3]) { const v = m * 10 ** e; if (v >= lo && v <= hi) out.push(v); }
+    }
+    return out;
+  }
+
+  // a line per series over categorical x positions, end labels, crosshair tooltip, arrow keys
+  function lineChart(el, o) {
+    el.replaceChildren();
+    const W = Math.max(260, el.clientWidth), H = o.height || 260;
+    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', o.aria).attr('tabindex', 0);
+    const vals = o.series.flatMap((s) => s.values).filter((v) => Number.isFinite(v) && v > 0);
+    let y;
+    if (o.log) y = d3.scaleLog().domain([d3.min(vals) / 1.5, d3.max(vals) * 1.5]);
+    else y = d3.scaleLinear().domain([0, Math.max(d3.max(vals), o.reference ? o.reference.value : 0) * 1.05]).nice();
+    const ticks = o.log ? logTicks(y.domain()) : y.ticks(5);
+    const ml = textWidth(svg, ticks.map(o.tickFormat), 'p8-tick') + 10;
+    const mr = textWidth(svg, o.series.map((s) => s.name), 'p8-endlabel') + 26;
+    const mt = 10, mb = 36;
+    y.range([H - mb, mt]);
+    const x = d3.scalePoint().domain(o.xs).range([ml, W - mr]).padding(0.25);
+    svg.append('g').selectAll('line').data(ticks).join('line').attr('class', 'p8-grid').attr('x1', ml).attr('x2', W - mr).attr('y1', (d) => y(d)).attr('y2', (d) => y(d));
+    svg.append('g').selectAll('text').data(ticks).join('text').attr('class', 'p8-tick').attr('x', ml - 8).attr('y', (d) => y(d)).attr('dy', '0.32em').attr('text-anchor', 'end').text(o.tickFormat);
+    svg.append('line').attr('class', 'p8-axis').attr('x1', ml).attr('x2', W - mr).attr('y1', H - mb).attr('y2', H - mb);
+    svg.append('g').selectAll('text').data(o.xs).join('text').attr('class', 'p8-tick').attr('x', (d) => x(d)).attr('y', H - mb + 16).attr('text-anchor', 'middle').text((d) => d);
+    svg.append('text').attr('class', 'p8-axis-title').attr('x', (ml + W - mr) / 2).attr('y', H - 3).attr('text-anchor', 'middle').text(o.xTitle);
+    if (o.reference) {
+      const ry = y(o.reference.value);
+      svg.append('line').attr('class', 'p8-ref').attr('x1', ml).attr('x2', W - mr).attr('y1', ry).attr('y2', ry);
+      svg.append('text').attr('class', 'p8-ref-label').attr('x', ml + 4).attr('y', ry - 5).text(o.reference.label);
+    }
+    const line = d3.line().defined((d) => Number.isFinite(d.v)).x((d) => x(d.x)).y((d) => y(d.v));
+    for (const s of o.series) {
+      const pts = o.xs.map((xv, i) => ({ x: xv, v: s.values[i] }));
+      svg.append('path').attr('d', line(pts)).attr('fill', 'none').attr('stroke-width', 2).attr('stroke-linejoin', 'round').attr('stroke-linecap', 'round').style('stroke', s.color).style('stroke-opacity', s.opacity ?? 1);
+      svg.append('g').selectAll('circle').data(pts.filter((d) => Number.isFinite(d.v))).join('circle')
+        .attr('class', 'p8-ring').attr('cx', (d) => x(d.x)).attr('cy', (d) => y(d.v)).attr('r', 4).style('fill', s.color).style('fill-opacity', s.opacity ?? 1);
+    }
+    const lastX = x(o.xs[o.xs.length - 1]);
+    const labels = o.series.map((s) => ({ s, y0: y(s.values[s.values.length - 1]) })).filter((l) => Number.isFinite(l.y0)).sort((a, b) => a.y0 - b.y0);
+    labels.forEach((l, i) => { l.y = i ? Math.max(l.y0, labels[i - 1].y + 14) : l.y0; });
+    const overflow = labels.length ? labels[labels.length - 1].y - (H - mb) : 0;
+    if (overflow > 0) labels.forEach((l) => { l.y -= overflow; });
+    for (const l of labels) {
+      if (Math.abs(l.y - l.y0) > 2) svg.append('line').attr('class', 'p8-leader').attr('x1', lastX + 6).attr('x2', lastX + 14).attr('y1', l.y0).attr('y2', l.y);
+      svg.append('text').attr('class', 'p8-endlabel').attr('x', lastX + 18).attr('y', l.y).attr('dy', '0.32em').text(l.s.name);
+    }
+    const tip = makeTip(el);
+    const cross = svg.insert('line', ':first-child').attr('class', 'p8-cross').attr('y1', mt).attr('y2', H - mb).style('visibility', 'hidden');
+    let idx = o.xs.length - 1;
+    const show = (i) => {
+      idx = i;
+      const cx = x(o.xs[i]);
+      cross.attr('x1', cx).attr('x2', cx).style('visibility', 'visible');
+      const items = o.series.map((s) => ({ label: s.name, v: s.values[i], value: Number.isFinite(s.values[i]) ? o.valueFormat(s.values[i]) : '—', color: s.color, opacity: s.opacity }))
+        .sort((a, b) => (Number.isFinite(b.v) ? b.v : -1) - (Number.isFinite(a.v) ? a.v : -1));
+      fillTip(tip, o.tipTitle(o.xs[i]), items);
+      placeTip(el, tip, cx, (mt + H - mb) / 2);
+    };
+    const hide = () => { cross.style('visibility', 'hidden'); tip.hidden = true; };
+    svg.append('rect').attr('x', ml).attr('y', mt).attr('width', Math.max(0, W - mr - ml)).attr('height', H - mb - mt).attr('fill', 'transparent')
+      .on('pointermove', (ev) => {
+        const [px] = d3.pointer(ev);
+        let best = 0;
+        o.xs.forEach((xv, i) => { if (Math.abs(x(xv) - px) < Math.abs(x(o.xs[best]) - px)) best = i; });
+        show(best);
+      })
+      .on('pointerleave', hide);
+    svg.on('focus', () => show(idx)).on('blur', hide).on('keydown', (ev) => {
+      if (ev.key === 'ArrowLeft') { show(Math.max(0, idx - 1)); ev.preventDefault(); }
+      if (ev.key === 'ArrowRight') { show(Math.min(o.xs.length - 1, idx + 1)); ev.preventDefault(); }
+    });
+  }
+
+  // horizontal bars, one per item, value at the tip
+  function barChart(el, o) {
+    el.replaceChildren();
+    const W = Math.max(240, el.clientWidth), rowH = 28, mt = 4;
+    const H = mt + o.items.length * rowH + 4;
+    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', o.aria);
+    const ml = textWidth(svg, o.items.map((d) => d.name), 'p8-rowlabel') + 12;
+    const mr = textWidth(svg, o.items.map((d) => o.format(d.value)), 'p8-value') + 12;
+    const x = d3.scaleLinear().domain([0, d3.max(o.items, (d) => d.value)]).range([ml, W - mr]);
+    const bh = 14, r = 4;
+    const tip = makeTip(el);
+    o.items.forEach((d, i) => {
+      const cy = mt + i * rowH + rowH / 2;
+      const len = Math.max(r + 1, x(d.value) - ml);
+      const g = svg.append('g');
+      const hover = g.append('rect').attr('class', 'p8-hover').attr('x', 0).attr('y', cy - rowH / 2).attr('width', W).attr('height', rowH);
+      g.append('text').attr('class', 'p8-rowlabel').attr('x', ml - 10).attr('y', cy).attr('dy', '0.32em').attr('text-anchor', 'end').text(d.name);
+      g.append('path').style('fill', d.color)
+        .attr('d', `M${ml},${cy - bh / 2}h${len - r}a${r},${r} 0 0 1 ${r},${r}v${bh - 2 * r}a${r},${r} 0 0 1 ${-r},${r}h${-(len - r)}z`);
+      g.append('text').attr('class', 'p8-value').attr('x', ml + len + 6).attr('y', cy).attr('dy', '0.32em').text(o.format(d.value));
+      g.on('pointerenter', () => { hover.classed('on', true); fillTip(tip, o.tipTitle, [{ label: d.name, value: o.tipFormat(d.value), color: d.color }]); placeTip(el, tip, ml + len, cy); })
+        .on('pointerleave', () => { hover.classed('on', false); tip.hidden = true; });
+    });
+  }
+
+  // ---- drawings ----
+  dash.draw('cell', (el) => {
+    const d = dash.data(el.dataset.source);
+    if (d.status !== 'ok') { el.textContent = '—'; return; }
+    const where = (el.dataset.where || '').split('&').filter(Boolean).map((p) => p.split('=').map(decodeURIComponent));
+    const row = d.data.find((r) => where.every(([k, v]) => String(r[k]) === v));
+    const v = row ? +row[el.dataset.field] : NaN;
+    el.textContent = Number.isFinite(v) ? (FMT[el.dataset.fmt] || f1)(v) : '—';
+  });
+
+  const andList = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  dash.draw('lead_p8', (el) => {
+    const d = dash.data('leaders');
+    if (d.status !== 'ok') { el.textContent = '—'; return; }
+    const ts = d.data.filter((r) => r.output === 'file' && r.leader === 'p8').map((r) => r.threads);
+    el.textContent = ts.length ? andList(ts) : 'no';
+  });
+  dash.draw('lead_other', (el) => {
+    const d = dash.data('leaders');
+    if (d.status !== 'ok') { el.textContent = '—'; return; }
+    const others = d.data.filter((r) => r.output === 'file' && r.leader !== 'p8');
+    const libs = [...new Set(others.map((r) => r.leader))];
+    el.textContent = libs.length
+      ? libs.map((lib) => `${lib} leads at ${andList(others.filter((r) => r.leader === lib).map((r) => r.threads))}`).join(', ')
+      : 'no other library leads at any thread count';
+  });
+
+  const tipThreads = (t) => `${OUT_NAME[state.output] === 'file' ? 'File' : 'Null sink'}, ${t} ${t === '1' ? 'thread' : 'threads'}`;
+
+  dash.draw('thr', (el) => {
+    if (!ready(el, ['cases'])) return;
+    const rows = casesOf(state.output);
+    lineChart(el, {
+      aria: `Median throughput in millions of records per second by writer threads, ${OUT_NAME[state.output]}, for p8, NanoLog, BqLog and Binlog`,
+      xs: THREADS, xTitle: 'writer threads', tickFormat: f0, valueFormat: (v) => `${f1(v)} M/s`, tipTitle: tipThreads,
+      series: BINARY.map((lib) => ({ name: lib, color: libColor(lib), values: THREADS.map((t) => cell(rows, lib, t, 'throughput_mps')) })),
+    });
+  });
+
+  dash.draw('cpu', (el) => {
+    if (!ready(el, ['cases'])) return;
+    const rows = casesOf(state.output);
+    lineChart(el, {
+      aria: `CPU nanoseconds per record by writer threads, ${OUT_NAME[state.output]}, log scale`,
+      log: true, xs: THREADS, xTitle: 'writer threads', tickFormat: f0, valueFormat: (v) => `${f0(v)} ns`, tipTitle: tipThreads,
+      series: BINARY.map((lib) => ({ name: lib, color: libColor(lib), values: THREADS.map((t) => cell(rows, lib, t, 'cpu_per_record_ns')) })),
+    });
+  });
+
+  dash.draw('cores', (el) => {
+    if (!ready(el, ['cases'])) return;
+    const rows = casesOf(state.output);
+    lineChart(el, {
+      aria: `Average busy cores by writer threads, ${OUT_NAME[state.output]}; the machine has ${MACHINE_CORES} cores`,
+      xs: THREADS, xTitle: 'writer threads', tickFormat: f0, valueFormat: (v) => `${f1(v)} cores`, tipTitle: tipThreads,
+      reference: { value: MACHINE_CORES, label: `${MACHINE_CORES} cores in the machine` },
+      series: BINARY.map((lib) => ({ name: lib, color: libColor(lib), values: THREADS.map((t) => cell(rows, lib, t, 'cores_busy')) })),
+    });
+  });
+
+  dash.draw('spread', (el) => {
+    if (!ready(el, ['cases'])) return;
+    const rows = casesOf(state.output);
+    el.replaceChildren();
+    const wrap = document.createElement('div');
+    wrap.className = 'p8-panels';
+    el.append(wrap);
+    const maxMs = d3.max(rows.filter((r) => BINARY.includes(r.library)), (r) => +r.total_worst_s) * 1000;
+    // all panels first, so each is measured at its final grid width
+    const panels = THREADS.map((t) => {
+      const panel = document.createElement('div');
+      panel.className = 'p8-panel';
+      const title = document.createElement('div');
+      title.className = 'p8-panel-title';
+      title.textContent = `${t} ${t === '1' ? 'thread' : 'threads'}`;
+      panel.append(title);
+      wrap.append(panel);
+      return panel;
+    });
+    THREADS.forEach((t, k) => {
+      const panel = panels[k];
+      const W = Math.max(200, panel.clientWidth), rowH = 26, mt = 2, mb = 22, H = mt + BINARY.length * rowH + mb;
+      const svg = d3.select(panel).append('svg').attr('width', W).attr('height', H).attr('role', 'img')
+        .attr('aria-label', `Best, median and worst total time in milliseconds, ${OUT_NAME[state.output]}, ${t} threads`);
+      const ml = textWidth(svg, BINARY, 'p8-rowlabel') + 10, mr = 10;
+      const x = d3.scaleLinear().domain([0, maxMs * 1.04]).range([ml, W - mr]).nice();
+      const ticks = x.ticks(3);
+      svg.append('g').selectAll('line').data(ticks).join('line').attr('class', 'p8-grid').attr('x1', (d) => x(d)).attr('x2', (d) => x(d)).attr('y1', mt).attr('y2', H - mb);
+      svg.append('g').selectAll('text').data(ticks).join('text').attr('class', 'p8-tick').attr('x', (d) => x(d)).attr('y', H - 6).attr('text-anchor', 'middle').text(f0);
+      const tip = makeTip(panel);
+      BINARY.forEach((lib, i) => {
+        const r = rows.find((x2) => x2.library === lib && x2.threads === t);
+        if (!r) return;
+        const cy = mt + i * rowH + rowH / 2, c = libColor(lib);
+        const best = +r.total_best_s * 1000, med = +r.total_median_s * 1000, worst = +r.total_worst_s * 1000;
+        const g = svg.append('g');
+        const hover = g.append('rect').attr('class', 'p8-hover').attr('x', 0).attr('y', cy - rowH / 2).attr('width', W).attr('height', rowH);
+        g.append('text').attr('class', 'p8-rowlabel').attr('x', ml - 8).attr('y', cy).attr('dy', '0.32em').attr('text-anchor', 'end').text(lib);
+        g.append('line').attr('x1', x(best)).attr('x2', x(worst)).attr('y1', cy).attr('y2', cy).attr('stroke-width', 2).attr('stroke-linecap', 'round').style('stroke', c).style('stroke-opacity', 0.55);
+        g.append('circle').attr('class', 'p8-ring').attr('cx', x(med)).attr('cy', cy).attr('r', 4.5).style('fill', c);
+        g.on('pointerenter', () => {
+          hover.classed('on', true);
+          fillTip(tip, `${lib}, ${tipThreads(t).toLowerCase()}`, [
+            { label: 'median', value: `${f0(med)} ms`, color: c },
+            { label: 'best', value: `${f0(best)} ms`, color: c, opacity: 0.55 },
+            { label: 'worst', value: `${f0(worst)} ms`, color: c, opacity: 0.55 },
+          ]);
+          placeTip(panel, tip, x(worst), cy + 18);
+        }).on('pointerleave', () => { hover.classed('on', false); tip.hidden = true; });
+      });
+    });
+  });
+
+  dash.draw('bytes', (el) => {
+    if (!ready(el, ['cases'])) return;
+    const rows = casesOf(state.output).filter((r) => r.threads === '8');
+    const items = LIBS.map((lib) => ({ name: lib, color: libColor(lib), value: cell(rows, lib, '8', 'bytes_per_record') })).filter((d) => Number.isFinite(d.value)).sort((a, b) => a.value - b.value);
+    barChart(el, { items, format: f1, tipFormat: (v) => `${f1(v)} bytes`, tipTitle: `Bytes per record, ${OUT_NAME[state.output]}, 8 threads`, aria: `Bytes per record by library, ${OUT_NAME[state.output]}, 8 threads` });
+  });
+
+  dash.draw('rss', (el) => {
+    if (!ready(el, ['cases'])) return;
+    const rows = casesOf(state.output);
+    const items = LIBS.map((lib) => ({ name: lib, color: libColor(lib), value: cell(rows, lib, '16', 'rss_max_mb') })).filter((d) => Number.isFinite(d.value)).sort((a, b) => a.value - b.value);
+    barChart(el, { items, format: f1, tipFormat: (v) => `${f1(v)} MB`, tipTitle: `Peak RSS, ${OUT_NAME[state.output]}, 16 threads`, aria: `Peak resident memory in MB by library, ${OUT_NAME[state.output]}, 16 threads` });
+  });
+
+  dash.draw('then_now', (el) => {
+    if (!ready(el, ['p8_gain'])) return;
+    const rows = dash.data('p8_gain').data.filter((r) => r.output === state.output);
+    el.replaceChildren();
+    const W = Math.max(260, el.clientWidth), rowH = 36, mt = 4, mb = 24, H = mt + rowH * rows.length + mb;
+    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img')
+      .attr('aria-label', `p8 median throughput on 12 Nov and now by writer threads, ${OUT_NAME[state.output]}`);
+    const labels = rows.map((r) => `${r.threads} ${r.threads === '1' ? 'thread' : 'threads'}`);
+    const ml = textWidth(svg, labels, 'p8-rowlabel') + 12;
+    const mr = textWidth(svg, rows.map((r) => `${f1(r.now)} M/s  ×${f2(r.gain)}`), 'p8-value') + 14;
+    const x = d3.scaleLinear().domain([0, d3.max(rows, (r) => Math.max(r.before, r.now))]).range([ml, W - mr]).nice();
+    const ticks = x.ticks(4);
+    svg.append('g').selectAll('line').data(ticks).join('line').attr('class', 'p8-grid').attr('x1', (d) => x(d)).attr('x2', (d) => x(d)).attr('y1', mt).attr('y2', H - mb);
+    svg.append('g').selectAll('text').data(ticks).join('text').attr('class', 'p8-tick').attr('x', (d) => x(d)).attr('y', H - 6).attr('text-anchor', 'middle').text(f0);
+    const tip = makeTip(el), c = libColor('p8');
+    rows.forEach((r, i) => {
+      const cy = mt + i * rowH + rowH / 2;
+      const g = svg.append('g');
+      const hover = g.append('rect').attr('class', 'p8-hover').attr('x', 0).attr('y', cy - rowH / 2).attr('width', W).attr('height', rowH);
+      g.append('text').attr('class', 'p8-rowlabel').attr('x', ml - 10).attr('y', cy).attr('dy', '0.32em').attr('text-anchor', 'end').text(labels[i]);
+      g.append('line').attr('x1', x(r.before)).attr('x2', x(r.now)).attr('y1', cy).attr('y2', cy).attr('stroke-width', 2).style('stroke', 'var(--cds-chart-muted)');
+      g.append('circle').attr('class', 'p8-ring').attr('cx', x(r.before)).attr('cy', cy).attr('r', 4.5).style('fill', 'var(--cds-chart-muted)');
+      g.append('circle').attr('class', 'p8-ring').attr('cx', x(r.now)).attr('cy', cy).attr('r', 5).style('fill', c);
+      g.append('text').attr('class', 'p8-value').attr('x', x(Math.max(r.before, r.now)) + 10).attr('y', cy).attr('dy', '0.32em').text(`${f1(r.now)} M/s  ×${f2(r.gain)}`);
+      g.on('pointerenter', () => {
+        hover.classed('on', true);
+        fillTip(tip, `p8, ${tipThreads(r.threads).toLowerCase()}`, [
+          { label: 'now', value: `${f1(r.now)} M/s`, color: c },
+          { label: '12 Nov', value: `${f1(r.before)} M/s`, color: 'var(--cds-chart-muted)' },
+          { label: 'faster', value: `×${f2(r.gain)}`, color: 'transparent' },
+        ]);
+        placeTip(el, tip, x(r.now), cy + 20);
+      }).on('pointerleave', () => { hover.classed('on', false); tip.hidden = true; });
+    });
+  });
+
+  const STEPS = [
+    { variant: 'v0_old', name: 'Code of 12 Nov' },
+    { variant: 'v1_nofsync', name: '+ fsync on close' },
+    { variant: 'v2_ring', name: '+ ring' },
+    { variant: 'v3_current', name: 'Current' },
+  ];
+  dash.draw('ablation', (el) => {
+    if (!ready(el, ['ablation'])) return;
+    const rows = dash.data('ablation').data;
+    const xs = [...new Set(rows.map((r) => r.threads))];
+    lineChart(el, {
+      aria: 'Median throughput of four cumulative p8 builds by writer threads, file sink',
+      xs, xTitle: 'writer threads', tickFormat: f0, valueFormat: (v) => `${f1(v)} M/s`, tipTitle: (t) => `File, ${t} ${t === '1' ? 'thread' : 'threads'}`,
+      series: STEPS.map((s, i) => ({ name: s.name, color: libColor('p8'), opacity: STEP_OPACITY[i],
+        values: xs.map((t) => { const r = rows.find((x2) => x2.threads === t && x2.variant === s.variant); return r ? +r.throughput_median_mps : NaN; }) })),
+    });
+  });
+
+  dash.draw('ablation_rows', (tbody) => {
+    const d = dash.data('ablation_loss');
+    tbody.replaceChildren();
+    if (d.status !== 'ok') return;
+    for (const r of d.data) {
+      const tr = document.createElement('tr');
+      for (const v of [r.threads, plain(r.current, 1), signed(r.no_fsync_pct), signed(r.no_ring_pct), signed(r.no_trim_pct)]) {
+        const td = document.createElement('td');
+        td.textContent = v;
+        tr.append(td);
+      }
+      tbody.append(tr);
+    }
+  });
+
+  dash.draw('text_rows', (tbody) => {
+    const d = dash.data('text_loggers');
+    tbody.replaceChildren();
+    if (d.status !== 'ok') return;
+    for (const r of d.data) {
+      const tr = document.createElement('tr');
+      const cells = [r.library, plain(r.null_1, 1), plain(r.null_16, 1), plain(r.file_1, 1), plain(r.file_16, 1), Number.isFinite(r.cpu_file_16) ? String(Math.round(r.cpu_file_16)) : '—'];
+      cells.forEach((v, i) => { const td = document.createElement('td'); td.textContent = v; if (!i) td.className = 'p8-lib'; tr.append(td); });
+      tbody.append(tr);
+    }
+  });
+
+  dash.draw('all_rows', (tbody) => {
+    const d = dash.data('cases');
+    tbody.replaceChildren();
+    if (d.status !== 'ok') return;
+    for (const r of d.data) {
+      const tr = document.createElement('tr');
+      tr.dataset.key = [r.output, r.threads, r.library].map(encodeURIComponent).join(',');
+      const cells = [r.output, r.threads, r.library, r.throughput_mps, r.total_median_s, r.total_best_s, r.total_worst_s,
+        String(Math.round(+r.cpu_per_record_ns)), r.cores_busy, r.bytes_per_record, r.rss_max_mb];
+      cells.forEach((v, i) => { const td = document.createElement('td'); td.textContent = v; if (i === 2) td.className = 'p8-lib'; tr.append(td); });
+      tbody.append(tr);
+    }
+  });
+
+  // ---- controls and swatches (listen and style only) ----
+  const SCOPED = ['thr', 'cpu', 'cores', 'spread', 'bytes', 'rss', 'then_now'];
+  for (const b of document.querySelectorAll('.p8-out')) {
+    b.addEventListener('click', () => {
+      state.output = b.dataset.out;
+      for (const o of document.querySelectorAll('.p8-out')) o.setAttribute('aria-pressed', String(o === b));
+      for (const name of SCOPED) dash.draw(name);
+    });
+  }
+  for (const sw of document.querySelectorAll('.p8-sw[data-lib]')) sw.style.background = libColor(sw.dataset.lib);
+  for (const sw of document.querySelectorAll('.p8-sw.p8-step')) { sw.style.background = libColor('p8'); sw.style.opacity = STEP_OPACITY[+sw.dataset.step]; }
+  for (const sw of document.querySelectorAll('.p8-sw-prev')) sw.style.background = 'var(--cds-chart-muted)';
+})();
+</script>
+</main>
+</body>
+</html>
