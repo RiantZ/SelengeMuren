@@ -518,6 +518,7 @@ TEST_F(c_log_content_test, buf_hdr_packet_type)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d") - 1,
                                "%d",
                                42);
         },
@@ -543,6 +544,7 @@ TEST_F(c_log_content_test, buf_hdr_no_fragment_on_first)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d") - 1,
                                "%d",
                                42);
         },
@@ -568,6 +570,7 @@ TEST_F(c_log_content_test, buf_hdr_size_valid)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d") - 1,
                                "%d",
                                42);
         },
@@ -596,6 +599,7 @@ TEST_F(c_log_content_test, buf_hdr_ids_nonzero)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d") - 1,
                                "%d",
                                42);
         },
@@ -632,6 +636,7 @@ TEST_F(c_log_content_test, item_hdr_hash)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d") - 1,
                                "%d",
                                42);
         },
@@ -640,7 +645,7 @@ TEST_F(c_log_content_test, item_hdr_hash)
     ASSERT_TRUE(lo_ctx.mb_result);
 
     auto     lo_parsed   = parse_captured_buffers();
-    uint64_t lu_expected = P8_GET_LOG_HASH(lp_file, lu_line);
+    uint64_t lu_expected = get_log_site_hash(lp_file, strlen(lp_file), lu_line, "%d", sizeof("%d") - 1);
     EXPECT_EQ(lo_parsed.mo_item_hdr.mu_hash, lu_expected);
 }
 
@@ -661,6 +666,7 @@ TEST_F(c_log_content_test, item_hdr_trace_id)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d") - 1,
                                "%d",
                                1);
         },
@@ -685,6 +691,7 @@ TEST_F(c_log_content_test, item_hdr_level)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d") - 1,
                                "%d",
                                1);
         },
@@ -711,6 +718,7 @@ TEST_F(c_log_content_test, item_hdr_thread_id)
                            __FUNCTION__,
                            0,
                            nullptr,
+                           sizeof("%d") - 1,
                            "%d",
                            1);
     };
@@ -737,6 +745,7 @@ TEST_F(c_log_content_test, item_hdr_args_size_no_args)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("hello") - 1,
                                "hello");
         },
         __LINE__,
@@ -761,6 +770,7 @@ TEST_F(c_log_content_test, item_hdr_args_size_single_int)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d") - 1,
                                "%d",
                                42);
         },
@@ -787,6 +797,7 @@ TEST_F(c_log_content_test, item_hdr_total_size_no_attrs)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d") - 1,
                                "%d",
                                42);
         },
@@ -813,6 +824,7 @@ TEST_F(c_log_content_test, item_hdr_attrs_count_zero)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d") - 1,
                                "%d",
                                42);
         },
@@ -841,6 +853,7 @@ TEST_F(c_log_content_test, payload_int32)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d") - 1,
                                "%d",
                                42);
         },
@@ -872,6 +885,7 @@ TEST_F(c_log_content_test, payload_int64)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%lld") - 1,
                                "%lld",
                                static_cast<long long>(li_expected_copy));
         },
@@ -901,6 +915,7 @@ TEST_F(c_log_content_test, payload_double)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%f") - 1,
                                "%f",
                                ld_expected);
         },
@@ -928,6 +943,7 @@ TEST_F(c_log_content_test, payload_string_short)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%s") - 1,
                                "%s",
                                "hello");
         },
@@ -954,6 +970,7 @@ TEST_F(c_log_content_test, payload_string_empty)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%s") - 1,
                                "%s",
                                "");
         },
@@ -981,6 +998,7 @@ TEST_F(c_log_content_test, payload_string_null)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%s") - 1,
                                "%s",
                                static_cast<const char *>(nullptr));
         },
@@ -1008,6 +1026,7 @@ TEST_F(c_log_content_test, payload_multi_args)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d %s %lld") - 1,
                                "%d %s %lld",
                                42,
                                "test",
@@ -1045,6 +1064,7 @@ TEST_F(c_log_content_test, payload_pointer)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%p") - 1,
                                "%p",
                                lp_addr);
         },
@@ -1080,6 +1100,7 @@ TEST_F(c_log_content_test, fragment_flag_on_continuation)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%s") - 1,
                                "%s",
                                lo_large.c_str());
         },
@@ -1127,6 +1148,7 @@ TEST_F(c_log_content_test, fragment_string_content)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%s") - 1,
                                "%s",
                                lo_pattern.c_str());
         },
@@ -1164,6 +1186,7 @@ TEST_F(c_log_content_test, fragment_args_size_spans_buffers)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%s") - 1,
                                "%s",
                                lo_large.c_str());
         },
@@ -1195,6 +1218,7 @@ TEST_F(c_log_content_test, fragment_multi_string)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%s %s") - 1,
                                "%s %s",
                                lo_s1.c_str(),
                                lo_s2.c_str());
@@ -1230,6 +1254,7 @@ TEST_F(c_log_content_test, fragment_fixed_then_string)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d %s") - 1,
                                "%d %s",
                                777,
                                lo_large.c_str());
@@ -1273,6 +1298,7 @@ TEST_F(c_log_content_test, fragment_many_buffers)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%s") - 1,
                                "%s",
                                lo_huge.c_str());
         },
@@ -1318,6 +1344,7 @@ TEST_F(c_log_content_test, attr_numeric_i64)
                                __FUNCTION__,
                                1,
                                &lo_av,
+                               sizeof("%d") - 1,
                                "%d",
                                1);
         },
@@ -1362,6 +1389,7 @@ TEST_F(c_log_content_test, attr_numeric_f64)
                                __FUNCTION__,
                                1,
                                &lo_av,
+                               sizeof("%d") - 1,
                                "%d",
                                1);
         },
@@ -1401,6 +1429,7 @@ TEST_F(c_log_content_test, attr_string)
                                __FUNCTION__,
                                1,
                                &lo_av,
+                               sizeof("%d") - 1,
                                "%d",
                                1);
         },
@@ -1447,6 +1476,7 @@ TEST_F(c_log_content_test, attr_count_multiple)
                                __FUNCTION__,
                                3,
                                la_av,
+                               sizeof("%d") - 1,
                                "%d",
                                1);
         },
@@ -1495,6 +1525,7 @@ TEST_F(c_log_content_test, item_size_with_attrs)
                                __FUNCTION__,
                                1,
                                &lo_av,
+                               sizeof("%d") - 1,
                                "%d",
                                1);
         },
@@ -1537,6 +1568,7 @@ TEST_F(c_log_content_test, attr_string_fragments)
                                __FUNCTION__,
                                1,
                                &lo_av,
+                               sizeof("%d") - 1,
                                "%d",
                                1);
         },
@@ -1573,6 +1605,7 @@ TEST_F(c_log_content_test, no_args_no_attrs)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("plain text") - 1,
                                "plain text");
         },
         __LINE__,
@@ -1591,8 +1624,28 @@ TEST_F(c_log_content_test, string_arg_is_cut_to_fit_its_record)
     std::thread lo_thread(
         [&lo_huge]()
         {
-            p8_log_sent(e_p8_trace0, nullptr, 0, 400, __FILE__, __FUNCTION__, 0, nullptr, "%s", lo_huge.c_str());
-            p8_log_sent(e_p8_trace0, nullptr, 0, 401, __FILE__, __FUNCTION__, 0, nullptr, "next %d", 5);
+            p8_log_sent(e_p8_trace0,
+                        nullptr,
+                        0,
+                        400,
+                        __FILE__,
+                        __FUNCTION__,
+                        0,
+                        nullptr,
+                        sizeof("%s") - 1,
+                        "%s",
+                        lo_huge.c_str());
+            p8_log_sent(e_p8_trace0,
+                        nullptr,
+                        0,
+                        401,
+                        __FILE__,
+                        __FUNCTION__,
+                        0,
+                        nullptr,
+                        sizeof("next %d") - 1,
+                        "next %d",
+                        5);
         });
     lo_thread.join();
 
@@ -1606,7 +1659,8 @@ TEST_F(c_log_content_test, string_arg_is_cut_to_fit_its_record)
     EXPECT_EQ(read_string_len(lo_items[0].mo_payload, lz_off), lz_max - lo_items[0].mo_hdr.mz_head - sizeof(uint16_t));
 
     // the stream stays in step: the next record is found right after the cut one
-    EXPECT_EQ(lo_items[1].mo_hdr.mu_hash, P8_GET_LOG_HASH(__FILE__, 401));
+    EXPECT_EQ(lo_items[1].mo_hdr.mu_hash,
+              get_log_site_hash(__FILE__, P8_FILE_LEN, 401, "next %d", sizeof("next %d") - 1));
 }
 
 TEST_F(c_log_content_test, string_args_leave_room_for_the_fixed_args)
@@ -1625,6 +1679,7 @@ TEST_F(c_log_content_test, string_args_leave_room_for_the_fixed_args)
                         __FUNCTION__,
                         0,
                         nullptr,
+                        sizeof("%s %d %s") - 1,
                         "%s %d %s",
                         lo_a.c_str(),
                         42,
@@ -1655,7 +1710,19 @@ TEST_F(c_log_content_test, utf8_string_arg_is_cut_on_a_character_boundary)
 
     std::thread lo_thread(
         [&lo_euros]()
-        { p8_log_sent(e_p8_trace0, nullptr, 0, 403, __FILE__, __FUNCTION__, 0, nullptr, "%s", lo_euros.c_str()); });
+        {
+            p8_log_sent(e_p8_trace0,
+                        nullptr,
+                        0,
+                        403,
+                        __FILE__,
+                        __FUNCTION__,
+                        0,
+                        nullptr,
+                        sizeof("%s") - 1,
+                        "%s",
+                        lo_euros.c_str());
+        });
     lo_thread.join();
 
     auto lo_items = parse_placed_items();
@@ -1675,7 +1742,19 @@ TEST_F(c_log_content_test, wide_string_arg_is_cut_on_a_whole_character)
 
     std::thread lo_thread(
         [&lo_wide]()
-        { p8_log_sent(e_p8_trace0, nullptr, 0, 404, __FILE__, __FUNCTION__, 0, nullptr, "%ls", lo_wide.c_str()); });
+        {
+            p8_log_sent(e_p8_trace0,
+                        nullptr,
+                        0,
+                        404,
+                        __FILE__,
+                        __FUNCTION__,
+                        0,
+                        nullptr,
+                        sizeof("%ls") - 1,
+                        "%ls",
+                        lo_wide.c_str());
+        });
     lo_thread.join();
 
     auto lo_items = parse_placed_items();
@@ -1700,7 +1779,19 @@ TEST_F(c_log_content_test, wide_non_bmp_string_arg_is_cut_on_a_whole_character)
 
     std::thread lo_thread(
         [&lo_wide]()
-        { p8_log_sent(e_p8_trace0, nullptr, 0, 405, __FILE__, __FUNCTION__, 0, nullptr, "%ls", lo_wide.c_str()); });
+        {
+            p8_log_sent(e_p8_trace0,
+                        nullptr,
+                        0,
+                        405,
+                        __FILE__,
+                        __FUNCTION__,
+                        0,
+                        nullptr,
+                        sizeof("%ls") - 1,
+                        "%ls",
+                        lo_wide.c_str());
+        });
     lo_thread.join();
 
     auto lo_items = parse_placed_items();
@@ -1732,6 +1823,7 @@ TEST_F(c_log_content_test, multi_send_three_items)
                                 __FUNCTION__,
                                 0,
                                 nullptr,
+                                sizeof("%d") - 1,
                                 "%d",
                                 100);
             lb_r2 = p8_log_sent(e_p8_trace1,
@@ -1742,6 +1834,7 @@ TEST_F(c_log_content_test, multi_send_three_items)
                                 __FUNCTION__,
                                 0,
                                 nullptr,
+                                sizeof("%s") - 1,
                                 "%s",
                                 "hello world");
             lb_r3 = p8_log_sent(e_p8_trace2,
@@ -1752,6 +1845,7 @@ TEST_F(c_log_content_test, multi_send_three_items)
                                 __FUNCTION__,
                                 0,
                                 nullptr,
+                                sizeof("%d %f") - 1,
                                 "%d %f",
                                 42,
                                 3.14);
@@ -1824,6 +1918,7 @@ TEST_F(c_log_content_test, item_size_4_byte_aligned)
                         __FUNCTION__,
                         0,
                         nullptr,
+                        sizeof("%s") - 1,
                         "%s",
                         "abc");
             p8_log_sent(e_p8_trace0,
@@ -1834,6 +1929,7 @@ TEST_F(c_log_content_test, item_size_4_byte_aligned)
                         __FUNCTION__,
                         0,
                         nullptr,
+                        sizeof("%s") - 1,
                         "%s",
                         "hello world");
             p8_log_sent(e_p8_trace0,
@@ -1844,6 +1940,7 @@ TEST_F(c_log_content_test, item_size_4_byte_aligned)
                         __FUNCTION__,
                         0,
                         nullptr,
+                        sizeof("%d %s") - 1,
                         "%d %s",
                         7,
                         "tail");
@@ -1878,6 +1975,7 @@ TEST_F(c_log_content_test, multi_send_with_fragmentation)
                                 __FUNCTION__,
                                 0,
                                 nullptr,
+                                sizeof("%d") - 1,
                                 "%d",
                                 1);
             lb_r2 = p8_log_sent(e_p8_trace1,
@@ -1888,6 +1986,7 @@ TEST_F(c_log_content_test, multi_send_with_fragmentation)
                                 __FUNCTION__,
                                 0,
                                 nullptr,
+                                sizeof("%s") - 1,
                                 "%s",
                                 lo_large.c_str());
             lb_r3 = p8_log_sent(e_p8_trace2,
@@ -1898,6 +1997,7 @@ TEST_F(c_log_content_test, multi_send_with_fragmentation)
                                 __FUNCTION__,
                                 0,
                                 nullptr,
+                                sizeof("%d") - 1,
                                 "%d",
                                 3);
         });
@@ -1967,6 +2067,7 @@ TEST_F(c_log_content_test, multi_send_with_attrs)
                                 __FUNCTION__,
                                 1,
                                 &lo_av1,
+                                sizeof("%d") - 1,
                                 "%d",
                                 42);
             lb_r2 = p8_log_sent(e_p8_trace1,
@@ -1977,6 +2078,7 @@ TEST_F(c_log_content_test, multi_send_with_attrs)
                                 __FUNCTION__,
                                 1,
                                 &lo_av2,
+                                sizeof("%s") - 1,
                                 "%s",
                                 "test");
         });
@@ -2041,6 +2143,7 @@ TEST_F(c_log_content_test, verbosity_drops_below_module_threshold)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d") - 1,
                                "%d",
                                1);
         },
@@ -2063,6 +2166,7 @@ TEST_F(c_log_content_test, verbosity_drops_below_module_threshold)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d") - 1,
                                "%d",
                                2);
         },
@@ -2088,6 +2192,7 @@ TEST_F(c_log_content_test, verbosity_default_gates_null_module)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d") - 1,
                                "%d",
                                1);
         },
@@ -2109,6 +2214,7 @@ TEST_F(c_log_content_test, verbosity_default_gates_null_module)
                                __FUNCTION__,
                                0,
                                nullptr,
+                               sizeof("%d") - 1,
                                "%d",
                                2);
         },
@@ -2163,6 +2269,7 @@ TEST_F(c_log_content_test, split_piece_keeps_next_record_4_aligned)
                                     __FUNCTION__,
                                     0,
                                     nullptr,
+                                    sizeof("%s%d") - 1,
                                     "%s%d",
                                     lo_str.c_str(),
                                     1234);
@@ -2177,6 +2284,7 @@ TEST_F(c_log_content_test, split_piece_keeps_next_record_4_aligned)
                                     __FUNCTION__,
                                     0,
                                     nullptr,
+                                    sizeof("%s%s") - 1,
                                     "%s%s",
                                     lo_str.c_str(),
                                     "tail");
@@ -2191,6 +2299,7 @@ TEST_F(c_log_content_test, split_piece_keeps_next_record_4_aligned)
                                     __FUNCTION__,
                                     1,
                                     &lo_av,
+                                    sizeof("%s") - 1,
                                     "%s",
                                     lo_str.c_str());
                     }
@@ -2203,6 +2312,7 @@ TEST_F(c_log_content_test, split_piece_keeps_next_record_4_aligned)
                                 __FUNCTION__,
                                 0,
                                 nullptr,
+                                sizeof("%d") - 1,
                                 "%d",
                                 5678);
                 });
@@ -2278,6 +2388,7 @@ TEST_F(c_log_content_test, dropped_record_gives_back_buffer_numbers)
                                    __FUNCTION__,
                                    0,
                                    nullptr,
+                                   sizeof("%s") - 1,
                                    "%s",
                                    ir_str.c_str());
             };
@@ -2343,6 +2454,7 @@ TEST_F(c_log_content_test, record_never_sent_without_its_descriptor)
                                    __FUNCTION__,
                                    0,
                                    nullptr,
+                                   sizeof("%d") - 1,
                                    "%d",
                                    7);
             };
@@ -2414,6 +2526,7 @@ TEST_F(c_log_content_test, descriptor_strings_cut_at_max_len_on_utf8_boundary)
                             lo_func.c_str(),
                             0,
                             nullptr,
+                            sizeof("%d") - 1,
                             "%d",
                             1);
             }
@@ -2425,7 +2538,9 @@ TEST_F(c_log_content_test, descriptor_strings_cut_at_max_len_on_utf8_boundary)
         SCOPED_TRACE(testing::Message() << "file of " << lr_case.mp_file->size() << " bytes");
 
         std::vector<uint8_t> lo_entry;
-        ASSERT_EQ(find_log_desc(P8_GET_LOG_HASH(lr_case.mp_file->c_str(), lu_line), lo_entry), 1u);
+        const uint64_t       lu_hash
+            = get_log_site_hash(lr_case.mp_file->c_str(), lr_case.mp_file->size(), lu_line, "%d", sizeof("%d") - 1);
+        ASSERT_EQ(find_log_desc(lu_hash, lo_entry), 1u);
 
         s_p8_log_item_svc lo_desc = {};
         memcpy(&lo_desc, lo_entry.data(), sizeof(lo_desc));
@@ -2438,6 +2553,111 @@ TEST_F(c_log_content_test, descriptor_strings_cut_at_max_len_on_utf8_boundary)
         EXPECT_EQ(std::string(lp_var + lo_desc.mu_file_len, lo_desc.mu_function_len),
                   lo_func.substr(0, P8_SVC_STR_MAX_LEN));
     }
+}
+
+// two formats on one line are two call sites; with one descriptor the int of the second would be read as a string
+TEST_F(c_log_content_test, two_formats_on_one_line_get_two_descriptors)
+{
+    std::thread lo_thread(
+        []()
+        {
+            p8_log_sent(e_p8_trace0,
+                        nullptr,
+                        0,
+                        300,
+                        __FILE__,
+                        __FUNCTION__,
+                        0,
+                        nullptr,
+                        sizeof("s=%s") - 1,
+                        "s=%s",
+                        "a");
+            p8_log_sent(e_p8_trace0,
+                        nullptr,
+                        0,
+                        300,
+                        __FILE__,
+                        __FUNCTION__,
+                        0,
+                        nullptr,
+                        sizeof("n=%d") - 1,
+                        "n=%d",
+                        7);
+        });
+    lo_thread.join();
+
+    auto lo_items = parse_placed_items();
+    ASSERT_EQ(lo_items.size(), 2u);
+    EXPECT_NE(lo_items[0].mo_hdr.mu_desc_index, lo_items[1].mo_hdr.mu_desc_index);
+
+    std::vector<uint8_t> lo_entry;
+    EXPECT_EQ(find_log_desc(get_log_site_hash(__FILE__, P8_FILE_LEN, 300, "s=%s", 4), lo_entry), 1u);
+    EXPECT_EQ(find_log_desc(get_log_site_hash(__FILE__, P8_FILE_LEN, 300, "n=%d", 4), lo_entry), 1u);
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+static bool send_emb_at(const char *ip_file, uint32_t iu_line, const char *ip_format, ...)
+{
+    va_list lo_args;
+    va_start(lo_args, ip_format);
+    const bool lb_sent = p8_log_sent_emb(e_p8_trace0,
+                                         nullptr,
+                                         0,
+                                         iu_line,
+                                         ip_file,
+                                         strlen(ip_file),
+                                         __FUNCTION__,
+                                         0,
+                                         nullptr,
+                                         ip_format,
+                                         strlen(ip_format),
+                                         &lo_args);
+    va_end(lo_args);
+    return lb_sent;
+}
+
+// a call site is its text: the same file at another address, and p8_log_sent_emb, get the first call's descriptor
+TEST_F(c_log_content_test, one_descriptor_per_site_text)
+{
+    const std::string lo_file_a("dir/same_site.cpp");
+    const std::string lo_file_b(lo_file_a); // the same text at another address
+
+    std::thread lo_thread(
+        [&]()
+        {
+            p8_log_sent(e_p8_trace0,
+                        nullptr,
+                        0,
+                        310,
+                        lo_file_a.c_str(),
+                        __FUNCTION__,
+                        0,
+                        nullptr,
+                        sizeof("v=%d") - 1,
+                        "v=%d",
+                        1);
+            p8_log_sent(e_p8_trace0,
+                        nullptr,
+                        0,
+                        310,
+                        lo_file_b.c_str(),
+                        __FUNCTION__,
+                        0,
+                        nullptr,
+                        sizeof("v=%d") - 1,
+                        "v=%d",
+                        2);
+            send_emb_at(lo_file_b.c_str(), 310, "v=%d", 3);
+        });
+    lo_thread.join();
+
+    auto lo_items = parse_placed_items();
+    ASSERT_EQ(lo_items.size(), 3u);
+    EXPECT_EQ(lo_items[1].mo_hdr.mu_desc_index, lo_items[0].mo_hdr.mu_desc_index);
+    EXPECT_EQ(lo_items[2].mo_hdr.mu_desc_index, lo_items[0].mo_hdr.mu_desc_index);
+
+    std::vector<uint8_t> lo_entry;
+    EXPECT_EQ(find_log_desc(get_log_site_hash(lo_file_a.c_str(), lo_file_a.size(), 310, "v=%d", 4), lo_entry), 1u);
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -2458,8 +2678,28 @@ TEST_F(c_log_content_test, record_is_cut_to_fit_its_16_bit_size)
             struct s_p8_attr_val lo_av = {};
             lo_av.m_id                 = li_attr;
             lo_av.mp_str               = lo_attr.c_str();
-            p8_log_sent(e_p8_trace0, nullptr, 0, 200, __FILE__, __FUNCTION__, 1, &lo_av, "%s", lo_arg.c_str());
-            p8_log_sent(e_p8_trace0, nullptr, 0, 201, __FILE__, __FUNCTION__, 0, nullptr, "next %d", 5);
+            p8_log_sent(e_p8_trace0,
+                        nullptr,
+                        0,
+                        200,
+                        __FILE__,
+                        __FUNCTION__,
+                        1,
+                        &lo_av,
+                        sizeof("%s") - 1,
+                        "%s",
+                        lo_arg.c_str());
+            p8_log_sent(e_p8_trace0,
+                        nullptr,
+                        0,
+                        201,
+                        __FILE__,
+                        __FUNCTION__,
+                        0,
+                        nullptr,
+                        sizeof("next %d") - 1,
+                        "next %d",
+                        5);
         });
     lo_thread.join();
 
@@ -2478,7 +2718,8 @@ TEST_F(c_log_content_test, record_is_cut_to_fit_its_16_bit_size)
               lz_max - lo_items[0].mo_hdr.mz_head - lz_args - sizeof(p8_attr_id) - sizeof(uint16_t));
 
     // the stream stays in step: the next record is found right after the cut one
-    EXPECT_EQ(lo_items[1].mo_hdr.mu_hash, P8_GET_LOG_HASH(__FILE__, 201));
+    EXPECT_EQ(lo_items[1].mo_hdr.mu_hash,
+              get_log_site_hash(__FILE__, P8_FILE_LEN, 201, "next %d", sizeof("next %d") - 1));
 }
 
 TEST_F(c_log_content_test, attribute_count_stops_at_255)
@@ -2495,7 +2736,18 @@ TEST_F(c_log_content_test, attribute_count_stops_at_255)
 
     std::thread lo_thread(
         [&]()
-        { p8_log_sent(e_p8_trace0, nullptr, 0, 400, __FILE__, __FUNCTION__, lo_attrs.size(), lo_attrs.data(), "n"); });
+        {
+            p8_log_sent(e_p8_trace0,
+                        nullptr,
+                        0,
+                        400,
+                        __FILE__,
+                        __FUNCTION__,
+                        lo_attrs.size(),
+                        lo_attrs.data(),
+                        sizeof("n") - 1,
+                        "n");
+        });
     lo_thread.join();
 
     auto lo_items = parse_placed_items();
@@ -2514,8 +2766,18 @@ static bool send_emb(const char *ip_format, ...)
 {
     va_list lo_args;
     va_start(lo_args, ip_format);
-    const bool lb_sent
-        = p8_log_sent_emb(e_p8_trace0, nullptr, 0, 500, __FILE__, __FUNCTION__, 0, nullptr, ip_format, &lo_args);
+    const bool lb_sent = p8_log_sent_emb(e_p8_trace0,
+                                         nullptr,
+                                         0,
+                                         500,
+                                         __FILE__,
+                                         P8_FILE_LEN,
+                                         __FUNCTION__,
+                                         0,
+                                         nullptr,
+                                         ip_format,
+                                         strlen(ip_format),
+                                         &lo_args);
     va_end(lo_args);
     return lb_sent;
 }
@@ -2528,7 +2790,7 @@ TEST_F(c_log_content_test, log_functions_share_one_writer_per_thread)
         [&]()
         {
             lz_before = p8_test_get_writer_count();
-            p8_log_sent(e_p8_trace0, nullptr, 0, 501, __FILE__, __FUNCTION__, 0, nullptr, "sent");
+            p8_log_sent(e_p8_trace0, nullptr, 0, 501, __FILE__, __FUNCTION__, 0, nullptr, sizeof("sent") - 1, "sent");
             send_emb("emb");
             lz_after = p8_test_get_writer_count();
         });
@@ -2561,8 +2823,8 @@ TEST_F(c_log_content_test, log_records_take_the_user_clock)
     ASSERT_TRUE(p8_initialize(&lo_config));
     p8_test_enable_buffer_capture();
 
-    std::thread lo_thread([]()
-                          { p8_log_sent(e_p8_trace0, nullptr, 0, 600, __FILE__, __FUNCTION__, 0, nullptr, "x"); });
+    std::thread lo_thread(
+        []() { p8_log_sent(e_p8_trace0, nullptr, 0, 600, __FILE__, __FUNCTION__, 0, nullptr, sizeof("x") - 1, "x"); });
     lo_thread.join();
 
     auto lo_items = parse_all_items();
@@ -2576,8 +2838,9 @@ TEST_F(c_log_content_test, log_records_take_the_user_clock)
 
 TEST_F(c_log_content_test, record_without_optional_fields_is_its_header_and_args)
 {
-    std::thread lo_thread([]()
-                          { p8_log_sent(e_p8_info0, nullptr, 0, 300, __FILE__, __FUNCTION__, 0, nullptr, "%d", 7); });
+    std::thread lo_thread(
+        []()
+        { p8_log_sent(e_p8_info0, nullptr, 0, 300, __FILE__, __FUNCTION__, 0, nullptr, sizeof("%d") - 1, "%d", 7); });
     lo_thread.join();
 
     auto lo_items = parse_placed_items();
@@ -2592,7 +2855,19 @@ TEST_F(c_log_content_test, trace_id_follows_the_header)
     uint64_t    lu_trace = 0x1122334455667788ull;
     std::thread lo_thread(
         [lu_trace]()
-        { p8_log_sent(e_p8_info0, nullptr, lu_trace, 301, __FILE__, __FUNCTION__, 0, nullptr, "%d", 7); });
+        {
+            p8_log_sent(e_p8_info0,
+                        nullptr,
+                        lu_trace,
+                        301,
+                        __FILE__,
+                        __FUNCTION__,
+                        0,
+                        nullptr,
+                        sizeof("%d") - 1,
+                        "%d",
+                        7);
+        });
     lo_thread.join();
 
     auto lo_items = parse_placed_items();
@@ -2609,8 +2884,9 @@ TEST_F(c_log_content_test, module_id_follows_the_header)
     p_p8_module lp_mod = P8_MODULE_INVALID_ID;
     ASSERT_TRUE(p8_log_register_module("opt_fields", e_p8_trace0, &lp_mod));
 
-    std::thread lo_thread([lp_mod]()
-                          { p8_log_sent(e_p8_info0, lp_mod, 0, 302, __FILE__, __FUNCTION__, 0, nullptr, "%d", 7); });
+    std::thread lo_thread(
+        [lp_mod]()
+        { p8_log_sent(e_p8_info0, lp_mod, 0, 302, __FILE__, __FUNCTION__, 0, nullptr, sizeof("%d") - 1, "%d", 7); });
     lo_thread.join();
 
     auto lo_items = parse_placed_items();
@@ -2631,7 +2907,7 @@ TEST_F(c_log_content_test, attrs_head_follows_the_trace_id)
             struct s_p8_attr_val lo_av = {};
             lo_av.m_id                 = li_attr;
             lo_av.mu_u64               = 99;
-            p8_log_sent(e_p8_info0, nullptr, 5, 303, __FILE__, __FUNCTION__, 1, &lo_av, "%d", 7);
+            p8_log_sent(e_p8_info0, nullptr, 5, 303, __FILE__, __FUNCTION__, 1, &lo_av, sizeof("%d") - 1, "%d", 7);
         });
     lo_thread.join();
 
@@ -2657,7 +2933,7 @@ TEST_F(c_log_content_test, skipped_attrs_keep_the_attrs_head_with_count_zero)
         {
             struct s_p8_attr_val lo_av = {};
             lo_av.m_id                 = static_cast<p8_attr_id>(-1); // invalid: serialize_attrs skips it
-            p8_log_sent(e_p8_info0, nullptr, 0, 304, __FILE__, __FUNCTION__, 1, &lo_av, "%d", 7);
+            p8_log_sent(e_p8_info0, nullptr, 0, 304, __FILE__, __FUNCTION__, 1, &lo_av, sizeof("%d") - 1, "%d", 7);
         });
     lo_thread.join();
 

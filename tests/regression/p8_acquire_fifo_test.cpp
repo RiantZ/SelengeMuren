@@ -417,6 +417,7 @@ TEST_F(c_p8_acquire_fifo_test, producer_blocks_not_drops_under_pressure)
                                                                     __FUNCTION__,
                                                                     0,
                                                                     nullptr,
+                                                                    sizeof("pressure msg %u") - 1,
                                                                     "pressure msg %u",
                                                                     lu_i);
                                                     }

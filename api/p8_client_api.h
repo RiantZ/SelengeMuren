@@ -221,8 +221,17 @@ extern "C"
     // Trace & ID to have parent,
     // Logs + trace ID + attributes + more levels
 
+// The format of a log macro is its first variadic argument; P8_EXPAND makes the old MSVC preprocessor split
+// __VA_ARGS__ into arguments
+#define P8_EXPAND(...)                   __VA_ARGS__
+#define P8_FIRST_ARG_IMPL(ip_first, ...) ip_first
+#define P8_FIRST_ARG(...)                P8_EXPAND(P8_FIRST_ARG_IMPL(__VA_ARGS__, 0))
+
+// Length of __FILE__ where the macro is used, known at compile time
+#define P8_FILE_LEN                      (sizeof(__FILE__) - 1)
+
 // Log macros: the level, module (NULL for none), trace ID (P8_INVALID_SPAN for none), the attributes count and
-// array (0 and NULL for none), the format string and its arguments; P8LOG adds the caller's line, file and function
+// array (0 and NULL for none), the format string literal and its arguments; P8LOG adds the line, file and function
 #define P8LOG(ie_level, ip_module, iu_trace_id, iz_attrs, ip_attrs, ...)                                              \
     p8_log_sent(ie_level,                                                                                             \
                 ip_module,                                                                                            \
@@ -232,7 +241,8 @@ extern "C"
                 __FUNCTION__,                                                                                         \
                 iz_attrs,                                                                                             \
                 ip_attrs,                                                                                             \
-                __VA_ARGS__)
+                sizeof(P8_FIRST_ARG(__VA_ARGS__)) - 1,                                                                \
+                "" __VA_ARGS__)
 
 #define P8TRC0(ip_module, iu_trace_id, iz_attrs, ip_attrs, ...)                                                       \
     P8LOG(e_p8_trace0, ip_module, iu_trace_id, iz_attrs, ip_attrs, __VA_ARGS__)
@@ -281,11 +291,13 @@ extern "C"
     /// @param iu_trace_id [in] trace identifier that correlates this log record; pass 0 when
     ///                         the log is not associated with any trace
     /// @param iu_line [in] source code line index
-    /// @param ip_file [in] source code file name
+    /// @param ip_file [in] source code file name, a literal such as __FILE__: p8 tells files apart by the address,
+    ///                     so the text at it must not change while the process runs
     /// @param ip_function [in] source code function name
     /// @param iz_attrs [in] number of elements in ip_attrs array; pass 0 when no attributes are attached
     /// @param ip_attrs [in] pointer to array of s_p8_attr_val of length iz_attrs; each element must carry
     ///                      an ID obtained from p8_attr_register and a value matching the registered type
+    /// @param iz_format_len [in] length of ip_format in bytes, without the terminating zero
     /// @param ip_format [in] format string, for format specification please refer to documentation, all standard
     /// format options are supported, and in addition few custom
     /// @param ... [in] variable arguments list
@@ -299,6 +311,7 @@ extern "C"
                      const char                 *ip_function,
                      size_t                      iz_attrs,
                      const struct s_p8_attr_val *ip_attrs,
+                     size_t                      iz_format_len,
                      const char                 *ip_format,
                      ...);
 
@@ -308,13 +321,15 @@ extern "C"
     /// @param iu_trace_id [in] trace identifier that correlates this log record; pass 0 when
     ///                         the log is not associated with any trace
     /// @param iu_line [in] source code line index
-    /// @param ip_file [in] source code file name
+    /// @param ip_file [in] source code file name; p8 tells call sites apart by the text of the file and the format
+    /// @param iz_file_len [in] length of ip_file in bytes, without the terminating zero
     /// @param ip_function [in] source code function name
     /// @param iz_attrs [in] number of elements in ip_attrs array; pass 0 when no attributes are attached
     /// @param ip_attrs [in] pointer to array of s_p8_attr_val of length iz_attrs; each element must carry
     ///                      an ID obtained from p8_attr_register and a value matching the registered type
     /// @param ip_format [in] format string, for format specification please refer to documentation, all
     /// standard format options are supported, and in addition few custom
+    /// @param iz_format_len [in] length of ip_format in bytes, without the terminating zero
     /// @param ip_va_list [in] variable arguments list
     /// @return true - success, false - failure
     bool p8_log_sent_emb(enum e_p8_level             ie_level,
@@ -322,10 +337,12 @@ extern "C"
                          uint64_t                    iu_trace_id,
                          uint32_t                    iu_line,
                          const char                 *ip_file,
+                         size_t                      iz_file_len,
                          const char                 *ip_function,
                          size_t                      iz_attrs,
                          const struct s_p8_attr_val *ip_attrs,
                          const char                 *ip_format,
+                         size_t                      iz_format_len,
                          va_list                    *ip_va_list);
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -351,11 +368,18 @@ extern "C"
 
 /// @brief Start a span that ends on the same thread
 #define P8TRC_BEGIN(ip_name, iz_attrs, ip_attrs)                                                                      \
-    p8_trc_begin((ip_name), (uint32_t)__LINE__, __FILE__, __FUNCTION__, (iz_attrs), (ip_attrs))
+    p8_trc_begin((ip_name), (uint32_t)__LINE__, __FILE__, P8_FILE_LEN, __FUNCTION__, (iz_attrs), (ip_attrs))
 
 /// @brief Start a span that may end on any thread
 #define P8TRC_BEGIN_ASYNC(iu_parent_id, ip_name, iz_attrs, ip_attrs)                                                  \
-    p8_trc_begin_async((iu_parent_id), (ip_name), (uint32_t)__LINE__, __FILE__, __FUNCTION__, (iz_attrs), (ip_attrs))
+    p8_trc_begin_async((iu_parent_id),                                                                                \
+                       (ip_name),                                                                                     \
+                       (uint32_t)__LINE__,                                                                            \
+                       __FILE__,                                                                                      \
+                       P8_FILE_LEN,                                                                                   \
+                       __FUNCTION__,                                                                                  \
+                       (iz_attrs),                                                                                    \
+                       (ip_attrs))
 
 /// @brief End a span by its ID
 #define P8TRC_END(iu_span_id) p8_trc_end(iu_span_id)
@@ -364,7 +388,9 @@ extern "C"
     /// For internal usage — prefer P8TRC_BEGIN / P8TRC_SCOPE macros.
     /// @param ip_name     [in] span name; the same at every call from one source line, the first one is sent
     /// @param iu_line     [in] source code line index
-    /// @param ip_file     [in] source code file name
+    /// @param ip_file     [in] source code file name; p8 tells call sites apart by its text and the line
+    /// @param iz_file_len [in] length of ip_file in bytes, without the terminating zero; not read when ip_file is
+    ///                    nullptr
     /// @param ip_function [in] source code function name
     /// @param iz_attrs    [in] number of elements in ip_attrs; pass 0 when no attributes
     /// @param ip_attrs    [in] array of s_p8_attr_val of length iz_attrs; may be nullptr when iz_attrs == 0
@@ -372,6 +398,7 @@ extern "C"
     uint64_t p8_trc_begin(const char                 *ip_name,
                           uint32_t                    iu_line,
                           const char                 *ip_file,
+                          size_t                      iz_file_len,
                           const char                 *ip_function,
                           size_t                      iz_attrs,
                           const struct s_p8_attr_val *ip_attrs);
@@ -380,7 +407,9 @@ extern "C"
     /// @param iu_parent_id [in] parent span ID from any thread; pass P8_NO_PARENT_SPAN to start a new trace
     /// @param ip_name      [in] span name; the same at every call from one source line, the first one is sent
     /// @param iu_line      [in] source code line index
-    /// @param ip_file      [in] source code file name
+    /// @param ip_file      [in] source code file name; p8 tells call sites apart by its text and the line
+    /// @param iz_file_len  [in] length of ip_file in bytes, without the terminating zero; not read when ip_file is
+    ///                     nullptr
     /// @param ip_function  [in] source code function name
     /// @param iz_attrs     [in] number of elements in ip_attrs; pass 0 when no attributes
     /// @param ip_attrs     [in] array of s_p8_attr_val of length iz_attrs; may be nullptr when iz_attrs == 0
@@ -390,6 +419,7 @@ extern "C"
                                 const char                 *ip_name,
                                 uint32_t                    iu_line,
                                 const char                 *ip_file,
+                                size_t                      iz_file_len,
                                 const char                 *ip_function,
                                 size_t                      iz_attrs,
                                 const struct s_p8_attr_val *ip_attrs);
@@ -404,7 +434,7 @@ extern "C"
 
     /// @brief Declare a named cp8_trace for the current scope.
     #define P8TRC_SCOPE(var_name, ip_name, iz_attrs, ip_attrs)                                                        \
-        cp8_trace var_name((ip_name), (uint32_t)__LINE__, __FILE__, __FUNCTION__, (iz_attrs), (ip_attrs))
+        cp8_trace var_name((ip_name), (uint32_t)__LINE__, __FILE__, P8_FILE_LEN, __FUNCTION__, (iz_attrs), (ip_attrs))
 
 /// @brief RAII guard that calls p8_trc_begin on construction and p8_trc_end on destruction.
 /// Designed for zero overhead beyond the two underlying C calls — no virtual dispatch,
@@ -415,10 +445,11 @@ public:
     explicit cp8_trace(const char                 *ip_name,
                        uint32_t                    iu_line,
                        const char                 *ip_file,
+                       size_t                      iz_file_len,
                        const char                 *ip_function,
                        size_t                      iz_attrs = 0,
                        const struct s_p8_attr_val *ip_attrs = nullptr) noexcept
-        : mu_span_id(p8_trc_begin(ip_name, iu_line, ip_file, ip_function, iz_attrs, ip_attrs))
+        : mu_span_id(p8_trc_begin(ip_name, iu_line, ip_file, iz_file_len, ip_function, iz_attrs, ip_attrs))
     {
     }
 

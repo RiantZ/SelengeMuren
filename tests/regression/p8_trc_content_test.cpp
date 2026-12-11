@@ -45,13 +45,13 @@ void run_in_thread(const std::function<void()> &il_fn)
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 uint64_t begin_at(const char *ip_name, uint32_t iu_line)
 {
-    return p8_trc_begin(ip_name, iu_line, gp_file, gp_func, 0, nullptr);
+    return p8_trc_begin(ip_name, iu_line, gp_file, strlen(gp_file), gp_func, 0, nullptr);
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 uint64_t begin_async_at(uint64_t iu_parent_id, const char *ip_name, uint32_t iu_line)
 {
-    return p8_trc_begin_async(iu_parent_id, ip_name, iu_line, gp_file, gp_func, 0, nullptr);
+    return p8_trc_begin_async(iu_parent_id, ip_name, iu_line, gp_file, strlen(gp_file), gp_func, 0, nullptr);
 }
 
 struct s_trc_rec
@@ -421,7 +421,7 @@ TEST_F(c_trc_content_test, begin_and_end_write_two_records)
     EXPECT_EQ(lr_begin.mu_parent_id, 0u);
     EXPECT_EQ(lr_begin.mu_size, sizeof(s_p8_trc_begin_dat));
     EXPECT_EQ(lr_begin.mu_attrs_count, 0u);
-    EXPECT_EQ(lr_begin.mu_hash, P8_GET_LOG_HASH(gp_file, 10));
+    EXPECT_EQ(lr_begin.mu_hash, get_trc_site_hash(gp_file, strlen(gp_file), 10));
     EXPECT_NE(lr_begin.mu_timestamp, 0u);
 
     const s_trc_rec &lr_end = lo_parsed.mo_recs[1];
@@ -806,7 +806,7 @@ TEST_F(c_trc_content_test, begin_with_attributes_serializes_them)
             lo_attrs[0].mu_u64        = 7;
             lo_attrs[1].m_id          = li_name;
             lo_attrs[1].mp_str        = "hello";
-            lu_id                     = p8_trc_begin("with_attrs", 10, gp_file, gp_func, 2, lo_attrs);
+            lu_id                     = p8_trc_begin("with_attrs", 10, gp_file, strlen(gp_file), gp_func, 2, lo_attrs);
             p8_trc_end(lu_id);
         });
 
@@ -853,7 +853,7 @@ TEST_F(c_trc_content_test, record_larger_than_a_buffer_continues_in_next_buffer)
             s_p8_attr_val lo_attr = {};
             lo_attr.m_id          = li_blob;
             lo_attr.mp_str        = ls_blob.c_str();
-            lu_id                 = p8_trc_begin_async(0, "blob", 10, gp_file, gp_func, 1, &lo_attr);
+            lu_id                 = p8_trc_begin_async(0, "blob", 10, gp_file, strlen(gp_file), gp_func, 1, &lo_attr);
             p8_trc_end(lu_id);
         });
 
@@ -897,8 +897,8 @@ TEST_F(c_trc_content_test, number_split_across_buffers_keeps_next_record_aligned
             lo_attrs[0].mp_str        = ls_fill.c_str();
             lo_attrs[1].m_id          = li_split;
             lo_attrs[1].mu_u64        = lu_value;
-            p8_trc_begin_async(0, "split", 10, gp_file, gp_func, 2, lo_attrs);
-            p8_trc_begin_async(0, "after", 11, gp_file, gp_func, 0, nullptr);
+            p8_trc_begin_async(0, "split", 10, gp_file, strlen(gp_file), gp_func, 2, lo_attrs);
+            p8_trc_begin_async(0, "after", 11, gp_file, strlen(gp_file), gp_func, 0, nullptr);
         });
 
     auto lo_parsed = parse_captured_traces();
@@ -944,7 +944,7 @@ TEST_F(c_trc_content_test, record_dropped_mid_write_leaves_no_trace)
             lo_next.mp_str                = ls_next.c_str();
 
             // one site for all records, so its descriptor is sent before the pool runs dry
-            lu_ids[0]                     = p8_trc_begin_async(0, "warm", 10, gp_file, gp_func, 0, nullptr);
+            lu_ids[0] = p8_trc_begin_async(0, "warm", 10, gp_file, strlen(gp_file), gp_func, 0, nullptr);
 
             // one free buffer is left: the big record gets one continuation and fails on the next one
             for(uint8_t *lp_buf = p8_test_acquire_buffer(); lp_buf; lp_buf = p8_test_acquire_buffer())
@@ -953,14 +953,14 @@ TEST_F(c_trc_content_test, record_dropped_mid_write_leaves_no_trace)
             }
             p8_test_release_buffer(lo_held.back());
             lo_held.pop_back();
-            lu_big = p8_trc_begin_async(0, "big", 10, gp_file, gp_func, 1, &lo_big);
+            lu_big = p8_trc_begin_async(0, "big", 10, gp_file, strlen(gp_file), gp_func, 1, &lo_big);
             p8_test_release_buffers(lo_held.data(), lo_held.size());
 
             // the failed begin gave 0, so its end is dropped too
             p8_trc_end(lu_big);
 
-            lu_ids[1] = p8_trc_begin_async(0, "small", 10, gp_file, gp_func, 0, nullptr);
-            lu_ids[2] = p8_trc_begin_async(0, "next", 10, gp_file, gp_func, 1, &lo_next);
+            lu_ids[1] = p8_trc_begin_async(0, "small", 10, gp_file, strlen(gp_file), gp_func, 0, nullptr);
+            lu_ids[2] = p8_trc_begin_async(0, "next", 10, gp_file, strlen(gp_file), gp_func, 1, &lo_next);
         });
 
     EXPECT_EQ(lu_big, 0u);
@@ -1002,10 +1002,11 @@ TEST_F(c_trc_content_test, oversized_attributes_are_cut_to_fit_the_record)
             lo_pair[0].mu_u64        = 42;
             lo_pair[1].m_id          = li_str;
             lo_pair[1].mp_str        = ls_huge.c_str();
-            lu_ids[0]                = p8_trc_begin_async(0, "num_str", 10, gp_file, gp_func, 2, lo_pair);
+            lu_ids[0] = p8_trc_begin_async(0, "num_str", 10, gp_file, strlen(gp_file), gp_func, 2, lo_pair);
             std::swap(lo_pair[0], lo_pair[1]);
-            lu_ids[1] = p8_trc_begin_async(0, "str_num", 10, gp_file, gp_func, 2, lo_pair);
-            lu_ids[2] = p8_trc_begin_async(0, "many", 10, gp_file, gp_func, lo_many.size(), lo_many.data());
+            lu_ids[1] = p8_trc_begin_async(0, "str_num", 10, gp_file, strlen(gp_file), gp_func, 2, lo_pair);
+            lu_ids[2]
+                = p8_trc_begin_async(0, "many", 10, gp_file, strlen(gp_file), gp_func, lo_many.size(), lo_many.data());
         });
 
     auto lo_parsed = parse_captured_traces();
@@ -1060,7 +1061,7 @@ TEST_F(c_trc_content_test, oversized_utf8_attribute_is_cut_on_a_character_bounda
             s_p8_attr_val lo_attr = {};
             lo_attr.m_id          = li_str;
             lo_attr.mp_str        = ls_euros.c_str();
-            lu_id                 = p8_trc_begin_async(0, "utf8_attr", 10, gp_file, gp_func, 1, &lo_attr);
+            lu_id = p8_trc_begin_async(0, "utf8_attr", 10, gp_file, strlen(gp_file), gp_func, 1, &lo_attr);
         });
 
     auto             lo_parsed = parse_captured_traces();
@@ -1131,7 +1132,7 @@ TEST_F(c_trc_content_test, call_site_and_its_strings_are_sent_once)
         EXPECT_EQ(lr_desc.ms_hdr.mu_packet_type, P8_PACKET_SERVICE);
         EXPECT_EQ(lr_desc.ms_hdr.mu_size, sizeof(s_p8_trc_item_svc));
         EXPECT_EQ(lr_desc.mu_line, 100 + lz_i);
-        EXPECT_EQ(lr_desc.mu_hash, P8_GET_LOG_HASH(gp_file, static_cast<uint32_t>(100 + lz_i)));
+        EXPECT_EQ(lr_desc.mu_hash, get_trc_site_hash(gp_file, strlen(gp_file), static_cast<uint32_t>(100 + lz_i)));
         EXPECT_EQ(lr_desc.mu_file_hash, get_str_hash(gp_file));
         EXPECT_EQ(lr_desc.mu_func_hash, get_str_hash(gp_func));
         EXPECT_EQ(lr_desc.mu_name_hash, get_str_hash(lp_names[lz_i]));
@@ -1160,12 +1161,12 @@ TEST_F(c_trc_content_test, call_site_and_its_strings_are_sent_once)
 
 TEST_F(c_trc_content_test, null_strings_are_sent_as_empty)
 {
-    run_in_thread([]() { p8_trc_end(p8_trc_begin(nullptr, 10, nullptr, nullptr, 0, nullptr)); });
+    run_in_thread([]() { p8_trc_end(p8_trc_begin(nullptr, 10, nullptr, 0, nullptr, 0, nullptr)); });
 
     const auto lo_entries = collect_service_entries();
     const auto lo_descs   = collect_trc_descs(lo_entries);
     ASSERT_EQ(lo_descs.size(), 1u);
-    EXPECT_EQ(lo_descs[0].mu_hash, P8_GET_LOG_HASH("", 10));
+    EXPECT_EQ(lo_descs[0].mu_hash, get_trc_site_hash("", 0, 10));
     EXPECT_EQ(lo_descs[0].mu_file_hash, get_str_hash(""));
     EXPECT_EQ(lo_descs[0].mu_func_hash, get_str_hash(""));
     EXPECT_EQ(lo_descs[0].mu_name_hash, get_str_hash(""));
@@ -1179,7 +1180,8 @@ TEST_F(c_trc_content_test, long_name_is_cut_on_a_utf8_boundary)
     {
         ls_name += "\xC3\xA9";
     }
-    run_in_thread([&]() { p8_trc_end(p8_trc_begin(ls_name.c_str(), 10, gp_file, gp_func, 0, nullptr)); });
+    run_in_thread([&]()
+                  { p8_trc_end(p8_trc_begin(ls_name.c_str(), 10, gp_file, strlen(gp_file), gp_func, 0, nullptr)); });
 
     const auto lo_strs = collect_strings(collect_service_entries());
     auto       lo_it = std::find_if(lo_strs.begin(),
@@ -1244,7 +1246,7 @@ TEST_F(c_trc_content_test, span_never_goes_out_without_its_descriptor)
                 ++lu_line)
             {
                 ls_name.replace(0, 8, std::to_string(100000000 + lu_line).substr(1));
-                p8_trc_end(p8_trc_begin(ls_name.c_str(), lu_line, gp_file, gp_func, 0, nullptr));
+                p8_trc_end(p8_trc_begin(ls_name.c_str(), lu_line, gp_file, strlen(gp_file), gp_func, 0, nullptr));
             }
 
             // in capture mode an acquire never waits, so with the pool empty the next site cannot be described
@@ -1253,7 +1255,7 @@ TEST_F(c_trc_content_test, span_never_goes_out_without_its_descriptor)
                 lo_held.push_back(lp_buf);
             }
             ls_name.replace(0, 8, "last____");
-            lu_last = p8_trc_begin(ls_name.c_str(), 99, gp_file, gp_func, 0, nullptr);
+            lu_last = p8_trc_begin(ls_name.c_str(), 99, gp_file, strlen(gp_file), gp_func, 0, nullptr);
             p8_trc_end(lu_last);
             p8_test_release_buffers(lo_held.data(), lo_held.size());
         });

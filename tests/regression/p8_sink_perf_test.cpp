@@ -88,6 +88,7 @@ static void emit_logs(uint32_t iu_thread, uint32_t iu_count)
                     __FUNCTION__,
                     0,
                     nullptr,
+                    sizeof("perf thread %u iter %u") - 1,
                     "perf thread %u iter %u",
                     iu_thread,
                     lu_i);

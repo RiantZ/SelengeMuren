@@ -16,6 +16,7 @@ public:
     uint64_t begin(const char                 *ip_name,
                    uint32_t                    iu_line,
                    const char                 *ip_file,
+                   size_t                      iz_file_len,
                    const char                 *ip_function,
                    size_t                      iz_attrs,
                    const struct s_p8_attr_val *ip_attrs);
@@ -24,6 +25,7 @@ public:
                          const char                 *ip_name,
                          uint32_t                    iu_line,
                          const char                 *ip_file,
+                         size_t                      iz_file_len,
                          const char                 *ip_function,
                          size_t                      iz_attrs,
                          const struct s_p8_attr_val *ip_attrs);
@@ -36,6 +38,7 @@ private:
                          const char                 *ip_name,
                          uint32_t                    iu_line,
                          const char                 *ip_file,
+                         size_t                      iz_file_len,
                          const char                 *ip_function,
                          size_t                      iz_attrs,
                          const struct s_p8_attr_val *ip_attrs);

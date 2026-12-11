@@ -78,6 +78,7 @@ TEST_F(c_pull_test, drain_pulls_from_live_writer)
                                   __FUNCTION__,
                                   0,
                                   nullptr,
+                                  sizeof("%d") - 1,
                                   "%d",
                                   42);
             p8_test_drain_writers();
@@ -123,6 +124,7 @@ TEST_F(c_pull_test, drain_pulls_from_multiple_live_writers)
                             __FUNCTION__,
                             0,
                             nullptr,
+                            sizeof("thread %u") - 1,
                             "thread %u",
                             lu_i);
                 lo_sent_latch.count_down();
@@ -187,6 +189,7 @@ TEST_F(c_pull_test, discard_preserves_earlier_records)
                                     __FUNCTION__,
                                     0,
                                     nullptr,
+                                    sizeof("%s") - 1,
                                     "%s",
                                     lo_fill.c_str()));
             // R2 -> fills+parks buffer B
@@ -198,6 +201,7 @@ TEST_F(c_pull_test, discard_preserves_earlier_records)
                                     __FUNCTION__,
                                     0,
                                     nullptr,
+                                    sizeof("%s") - 1,
                                     "%s",
                                     lo_fill.c_str()));
 
@@ -211,6 +215,7 @@ TEST_F(c_pull_test, discard_preserves_earlier_records)
                                 __FUNCTION__,
                                 0,
                                 nullptr,
+                                sizeof("%s") - 1,
                                 "%s",
                                 lo_huge.c_str());
 
@@ -251,6 +256,7 @@ TEST_F(c_pull_test, discard_keeps_earlier_records_of_its_first_buffer)
                                    __FUNCTION__,
                                    0,
                                    nullptr,
+                                   sizeof("short") - 1,
                                    "short");
 
             const std::string ls_long(3 * p8_test_get_buffer_size(), 'Z');
@@ -262,6 +268,7 @@ TEST_F(c_pull_test, discard_keeps_earlier_records_of_its_first_buffer)
                                   __FUNCTION__,
                                   0,
                                   nullptr,
+                                  sizeof("%s") - 1,
                                   "%s",
                                   ls_long.c_str());
 
@@ -310,6 +317,7 @@ TEST_F(c_pull_test, discard_after_fragment_tail_keeps_the_tail)
                                    __FUNCTION__,
                                    0,
                                    nullptr,
+                                   sizeof("%s") - 1,
                                    "%s",
                                    ls_first.c_str());
 
@@ -322,6 +330,7 @@ TEST_F(c_pull_test, discard_after_fragment_tail_keeps_the_tail)
                                   __FUNCTION__,
                                   0,
                                   nullptr,
+                                  sizeof("%s") - 1,
                                   "%s",
                                   ls_long.c_str());
 
@@ -375,6 +384,7 @@ TEST_F(c_pull_test, empty_batch_follows_data_then_silence)
                                   __FUNCTION__,
                                   0,
                                   nullptr,
+                                  sizeof("tail") - 1,
                                   "tail");
         });
     lo_thread.join();
@@ -432,6 +442,7 @@ TEST_F(c_pull_test, early_wake_after_data_sends_nothing)
                                   __FUNCTION__,
                                   0,
                                   nullptr,
+                                  sizeof("tail") - 1,
                                   "tail");
             p8_test_drain_writers();
 
@@ -485,10 +496,17 @@ TEST_F(c_pull_test, writers_have_their_own_ids)
                         __FUNCTION__,
                         0,
                         nullptr,
+                        sizeof("%s") - 1,
                         "%s",
                         ls_long.c_str());
             // the trace writer is the second writer of this thread
-            p8_trc_end(p8_trc_begin("second", static_cast<uint32_t>(__LINE__), __FILE__, __FUNCTION__, 0, nullptr));
+            p8_trc_end(p8_trc_begin("second",
+                                    static_cast<uint32_t>(__LINE__),
+                                    __FILE__,
+                                    P8_FILE_LEN,
+                                    __FUNCTION__,
+                                    0,
+                                    nullptr));
             p8_test_drain_writers();
         });
     lo_thread.join();
