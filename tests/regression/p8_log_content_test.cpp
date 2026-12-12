@@ -2661,6 +2661,78 @@ TEST_F(c_log_content_test, one_descriptor_per_site_text)
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// the record points to the descriptor of its own site, the one with this line and format
+static void expect_record_points_to_site_desc(const s_placed_item &ir_item,
+                                              const char          *ip_file,
+                                              uint32_t             iu_line,
+                                              const char          *ip_format)
+{
+    const uint64_t       lu_hash = get_log_site_hash(ip_file, strlen(ip_file), iu_line, ip_format, strlen(ip_format));
+    std::vector<uint8_t> lo_entry;
+    EXPECT_EQ(ir_item.mo_hdr.mu_hash, lu_hash);
+    ASSERT_EQ(find_log_desc(lu_hash, lo_entry), 1u);
+
+    s_p8_log_item_svc lo_desc = {};
+    memcpy(&lo_desc, lo_entry.data(), sizeof(lo_desc));
+    EXPECT_EQ(lo_desc.mu_line, iu_line);
+    ASSERT_GE(lo_entry.size(),
+              sizeof(s_p8_log_item_svc) + lo_desc.mu_file_len + lo_desc.mu_function_len + lo_desc.mu_format_len);
+    const char *lp_format = reinterpret_cast<const char *>(lo_entry.data() + sizeof(s_p8_log_item_svc))
+                            + lo_desc.mu_file_len + lo_desc.mu_function_len;
+    EXPECT_EQ(std::string(lp_format, lo_desc.mu_format_len), ip_format);
+}
+
+// XXH3 of 1-3 bytes adds the line linearly, so "x%s" on line 84 and "x%d" on line 93 share a format hash; with one
+// descriptor the int of the second would be read as a string
+TEST_F(c_log_content_test, formats_sharing_a_hash_on_near_lines_get_own_descriptors)
+{
+    const char *const lp_file = __FILE__; // one file address for both sites, as two log lines of one file
+
+    std::thread lo_thread(
+        [lp_file]()
+        {
+            p8_log_sent(e_p8_trace0, nullptr, 0, 84, lp_file, __FUNCTION__, 0, nullptr, sizeof("x%s") - 1, "x%s", "a");
+            p8_log_sent(e_p8_trace0, nullptr, 0, 93, lp_file, __FUNCTION__, 0, nullptr, sizeof("x%d") - 1, "x%d", 7);
+        });
+    lo_thread.join();
+
+    auto lo_items = parse_placed_items();
+    ASSERT_EQ(lo_items.size(), 2u);
+    expect_record_points_to_site_desc(lo_items[0], lp_file, 84, "x%s");
+    expect_record_points_to_site_desc(lo_items[1], lp_file, 93, "x%d");
+}
+
+// "%d" on line 4666 and "%d\n" on line 4896 share a format hash too; with one descriptor the second record would
+// show the line and format of the first
+TEST_F(c_log_content_test, formats_of_two_lengths_sharing_a_hash_get_own_descriptors)
+{
+    const char *const lp_file = __FILE__; // one file address for both sites, as two log lines of one file
+
+    std::thread lo_thread(
+        [lp_file]()
+        {
+            p8_log_sent(e_p8_trace0, nullptr, 0, 4666, lp_file, __FUNCTION__, 0, nullptr, sizeof("%d") - 1, "%d", 1);
+            p8_log_sent(e_p8_trace0,
+                        nullptr,
+                        0,
+                        4896,
+                        lp_file,
+                        __FUNCTION__,
+                        0,
+                        nullptr,
+                        sizeof("%d\n") - 1,
+                        "%d\n",
+                        2);
+        });
+    lo_thread.join();
+
+    auto lo_items = parse_placed_items();
+    ASSERT_EQ(lo_items.size(), 2u);
+    expect_record_points_to_site_desc(lo_items[0], lp_file, 4666, "%d");
+    expect_record_points_to_site_desc(lo_items[1], lp_file, 4896, "%d\n");
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Group: attributes keep the record within its 16-bit size
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

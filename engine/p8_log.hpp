@@ -36,6 +36,7 @@ struct s_p8_log_site
 {
     s_p8_log_desc *mp_desc;
     const char    *mp_file; // file address a p8_log_sent key was made from, checked on a hit; nullptr for _emb
+    uint32_t       mu_line; // line the key was made from, checked on a hit
 };
 
 struct s_p8_log_mod

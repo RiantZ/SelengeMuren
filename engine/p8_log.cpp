@@ -410,8 +410,10 @@ bool cp8_log::send(enum e_p8_level             ie_level,
     // recycles one; mo_site_map is touched by this thread only
     if constexpr(e_p8_log_site_key::e_by_file_address == te_site_key)
     {
+        // the line in the top 16 bits: XXH3 of 1-3 bytes adds the seed linearly, short formats on near lines collide
         lp_site_file = ip_file;
-        lu_key       = XXH3_64bits_withSeed(ip_format, iz_format_len, iu_line) ^ reinterpret_cast<uintptr_t>(ip_file);
+        lu_key       = XXH3_64bits_withSeed(ip_format, iz_format_len, iu_line)
+                       ^ (reinterpret_cast<uintptr_t>(ip_file) ^ (static_cast<uint64_t>(iu_line) << 48));
     }
     else
     {
@@ -419,7 +421,7 @@ bool cp8_log::send(enum e_p8_level             ie_level,
     }
 
     auto lo_it = mo_site_map.find(lu_key);
-    if(lo_it != mo_site_map.end() && lo_it->second.mp_file == lp_site_file)
+    if(lo_it != mo_site_map.end() && lo_it->second.mp_file == lp_site_file && lo_it->second.mu_line == iu_line)
     {
         lp_desc = lo_it->second.mp_desc;
     }
@@ -440,7 +442,7 @@ bool cp8_log::send(enum e_p8_level             ie_level,
             mu_dropped_logs.fetch_add(1, std::memory_order_relaxed);
             return false;
         }
-        mo_site_map[lu_key] = { lp_desc, lp_site_file };
+        mo_site_map[lu_key] = { lp_desc, lp_site_file, iu_line };
     }
 
     std::unique_lock<kit::c_spin_lock> lo_guard(mo_lock);
