@@ -95,18 +95,19 @@ static P8_BENCH_NOINLINE bool bench_log_sent(enum e_p8_level             ie_leve
 {
     va_list lo_args;
     va_start(lo_args, ip_format);
-    bool lb_result = get_bench_writer<cp8_log>().send(ie_level,
-                                                      ip_module,
-                                                      iu_trace_id,
-                                                      iu_line,
-                                                      ip_file,
-                                                      P8_LOG_FILE_BY_ADDRESS,
-                                                      ip_function,
-                                                      iz_attrs,
-                                                      ip_attrs,
-                                                      ip_format,
-                                                      iz_format_len,
-                                                      lo_args);
+    // as in p8_log_sent: the file is told apart by its address, its length is not read
+    bool lb_result = get_bench_writer<cp8_log>().send<e_p8_log_site_key::e_by_file_address>(ie_level,
+                                                                                            ip_module,
+                                                                                            iu_trace_id,
+                                                                                            iu_line,
+                                                                                            ip_file,
+                                                                                            0,
+                                                                                            ip_function,
+                                                                                            iz_attrs,
+                                                                                            ip_attrs,
+                                                                                            ip_format,
+                                                                                            iz_format_len,
+                                                                                            lo_args);
     va_end(lo_args);
     return lb_result;
 }

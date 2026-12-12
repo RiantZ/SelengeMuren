@@ -7,9 +7,8 @@
 
 #include <unordered_map>
 
-#define P8_LOG_MAX_ARGS         32      // Max count of log variable arguments
-#define P8_LOG_MIN_BUFFER_SPACE 32      // Minimal remaining space in data buffer
-#define P8_LOG_FILE_BY_ADDRESS SIZE_MAX // file length of p8_log_sent: its file is a literal, told apart by the address
+#define P8_LOG_MAX_ARGS         32 // Max count of log variable arguments
+#define P8_LOG_MIN_BUFFER_SPACE 32 // Minimal remaining space in data buffer
 
 struct s_p8_log_desc
 {
@@ -23,6 +22,13 @@ struct s_p8_log_desc
     size_t        mz_fixed_args_size;
     size_t        mz_str_args_count; // each takes a uint16_t length on the wire
     s_p8_log_varg ma_args[P8_LOG_MAX_ARGS];
+};
+
+// how send keys a call site; each log function fixes it at compile time
+enum class e_p8_log_site_key
+{
+    e_by_file_address,
+    e_by_file_text
 };
 
 // a call site in the thread's table: p8_log_sent keys it by the file address, p8_log_sent_emb by the file text
@@ -45,7 +51,8 @@ class cp8_log : public cp8_tls_writer
 public:
     cp8_log();
 
-    // iz_file_len is P8_LOG_FILE_BY_ADDRESS for p8_log_sent
+    // iz_file_len is not read when te_site_key is e_by_file_address
+    template <e_p8_log_site_key te_site_key>
     bool send(enum e_p8_level             ie_level,
               p_p8_module                 ip_module,
               uint64_t                    iu_trace_id,
