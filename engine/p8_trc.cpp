@@ -16,13 +16,21 @@ cp8_trc::cp8_trc()
 uint64_t cp8_trc::begin(const char                 *ip_name,
                         uint32_t                    iu_line,
                         const char                 *ip_file,
+                        size_t                      iz_file_len,
                         const char                 *ip_function,
                         size_t                      iz_attrs,
                         const struct s_p8_attr_val *ip_attrs)
 {
     uint64_t lu_parent_id = mo_open_spans.size() ? mo_open_spans.back() : P8_NO_PARENT_SPAN;
-    uint64_t lu_span_id
-        = write_begin(P8_TRC_ITEM_BEGIN, lu_parent_id, ip_name, iu_line, ip_file, ip_function, iz_attrs, ip_attrs);
+    uint64_t lu_span_id   = write_begin(P8_TRC_ITEM_BEGIN,
+                                        lu_parent_id,
+                                        ip_name,
+                                        iu_line,
+                                        ip_file,
+                                        iz_file_len,
+                                        ip_function,
+                                        iz_attrs,
+                                        ip_attrs);
 
     if(P8_INVALID_SPAN != lu_span_id) [[likely]]
     {
@@ -37,6 +45,7 @@ uint64_t cp8_trc::begin_async(uint64_t                    iu_parent_id,
                               const char                 *ip_name,
                               uint32_t                    iu_line,
                               const char                 *ip_file,
+                              size_t                      iz_file_len,
                               const char                 *ip_function,
                               size_t                      iz_attrs,
                               const struct s_p8_attr_val *ip_attrs)
@@ -46,6 +55,7 @@ uint64_t cp8_trc::begin_async(uint64_t                    iu_parent_id,
                        ip_name,
                        iu_line,
                        ip_file,
+                       iz_file_len,
                        ip_function,
                        iz_attrs,
                        ip_attrs);
@@ -148,11 +158,13 @@ uint64_t cp8_trc::write_begin(uint8_t                     iu_type,
                               const char                 *ip_name,
                               uint32_t                    iu_line,
                               const char                 *ip_file,
+                              size_t                      iz_file_len,
                               const char                 *ip_function,
                               size_t                      iz_attrs,
                               const struct s_p8_attr_val *ip_attrs)
 {
     const char         *lp_file        = ip_file ? ip_file : "";
+    size_t              lz_file_len    = ip_file ? iz_file_len : 0;
     uint64_t            lu_hash        = 0;
     uint32_t            lu_desc_index  = 0;
     uint64_t            lu_span_id     = 0;
@@ -167,8 +179,7 @@ uint64_t cp8_trc::write_begin(uint8_t                     iu_type,
         return P8_INVALID_SPAN;
     }
 
-    // the descriptor key is the file + line hash, as in logs
-    lu_hash = P8_GET_LOG_HASH(lp_file, iu_line);
+    lu_hash = get_trc_site_hash(lp_file, lz_file_len, iu_line);
     if(auto lo_it = mo_descs.find(lu_hash); lo_it != mo_descs.end()) [[likely]]
     {
         lu_desc_index = lo_it->second;
@@ -310,11 +321,12 @@ extern "C"
     uint64_t p8_trc_begin(const char                 *ip_name,
                           uint32_t                    iu_line,
                           const char                 *ip_file,
+                          size_t                      iz_file_len,
                           const char                 *ip_function,
                           size_t                      iz_attrs,
                           const struct s_p8_attr_val *ip_attrs)
     {
-        return get_tls_trc().begin(ip_name, iu_line, ip_file, ip_function, iz_attrs, ip_attrs);
+        return get_tls_trc().begin(ip_name, iu_line, ip_file, iz_file_len, ip_function, iz_attrs, ip_attrs);
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -322,11 +334,13 @@ extern "C"
                                 const char                 *ip_name,
                                 uint32_t                    iu_line,
                                 const char                 *ip_file,
+                                size_t                      iz_file_len,
                                 const char                 *ip_function,
                                 size_t                      iz_attrs,
                                 const struct s_p8_attr_val *ip_attrs)
     {
-        return get_tls_trc().begin_async(iu_parent_id, ip_name, iu_line, ip_file, ip_function, iz_attrs, ip_attrs);
+        return get_tls_trc()
+            .begin_async(iu_parent_id, ip_name, iu_line, ip_file, iz_file_len, ip_function, iz_attrs, ip_attrs);
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

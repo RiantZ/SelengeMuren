@@ -60,6 +60,7 @@ void run_worker(uint32_t iu_thread_index, uint32_t iu_logs)
                     __FUNCTION__,
                     0, // no attributes
                     nullptr,
+                    sizeof("thread %u message %u of %u") - 1,
                     "thread %u message %u of %u",
                     iu_thread_index,
                     lu_i + 1,

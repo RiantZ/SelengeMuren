@@ -24,6 +24,21 @@ struct s_p8_log_desc
     s_p8_log_varg ma_args[P8_LOG_MAX_ARGS];
 };
 
+// how send keys a call site; each log function fixes it at compile time
+enum class e_p8_log_site_key
+{
+    e_by_file_address,
+    e_by_file_text
+};
+
+// a call site in the thread's table: p8_log_sent keys it by the file address, p8_log_sent_emb by the file text
+struct s_p8_log_site
+{
+    s_p8_log_desc *mp_desc;
+    const char    *mp_file; // file address a p8_log_sent key was made from, checked on a hit; nullptr for _emb
+    uint32_t       mu_line; // line the key was made from, checked on a hit
+};
+
 struct s_p8_log_mod
 {
     const char *mp_name;
@@ -37,20 +52,24 @@ class cp8_log : public cp8_tls_writer
 public:
     cp8_log();
 
+    // iz_file_len is not read when te_site_key is e_by_file_address
+    template <e_p8_log_site_key te_site_key>
     bool send(enum e_p8_level             ie_level,
               p_p8_module                 ip_module,
               uint64_t                    iu_trace_id,
               uint32_t                    iu_line,
               const char                 *ip_file,
+              size_t                      iz_file_len,
               const char                 *ip_function,
               size_t                      iz_attrs,
               const struct s_p8_attr_val *ip_attrs,
               const char                 *ip_format,
+              size_t                      iz_format_len,
               va_list                     io_args);
 
     static size_t parse_format_string(struct s_p8_log_varg *op_args, size_t iz_args_max, const char *ip_format);
 
 private:
-    kit::c_spin_lock                    mo_lock;
-    std::map<uint64_t, s_p8_log_desc *> mo_desc_map;
+    kit::c_spin_lock                            mo_lock;
+    std::unordered_map<uint64_t, s_p8_log_site> mo_site_map;
 };

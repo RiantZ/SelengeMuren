@@ -89,21 +89,25 @@ static P8_BENCH_NOINLINE bool bench_log_sent(enum e_p8_level             ie_leve
                                              const char                 *ip_function,
                                              size_t                      iz_attrs,
                                              const struct s_p8_attr_val *ip_attrs,
+                                             size_t                      iz_format_len,
                                              const char                 *ip_format,
                                              ...)
 {
     va_list lo_args;
     va_start(lo_args, ip_format);
-    bool lb_result = get_bench_writer<cp8_log>().send(ie_level,
-                                                      ip_module,
-                                                      iu_trace_id,
-                                                      iu_line,
-                                                      ip_file,
-                                                      ip_function,
-                                                      iz_attrs,
-                                                      ip_attrs,
-                                                      ip_format,
-                                                      lo_args);
+    // as in p8_log_sent: the file is told apart by its address, its length is not read
+    bool lb_result = get_bench_writer<cp8_log>().send<e_p8_log_site_key::e_by_file_address>(ie_level,
+                                                                                            ip_module,
+                                                                                            iu_trace_id,
+                                                                                            iu_line,
+                                                                                            ip_file,
+                                                                                            0,
+                                                                                            ip_function,
+                                                                                            iz_attrs,
+                                                                                            ip_attrs,
+                                                                                            ip_format,
+                                                                                            iz_format_len,
+                                                                                            lo_args);
     va_end(lo_args);
     return lb_result;
 }
@@ -113,11 +117,12 @@ static P8_BENCH_NOINLINE bool bench_log_sent(enum e_p8_level             ie_leve
 static P8_BENCH_NOINLINE uint64_t bench_trc_begin(const char                 *ip_name,
                                                   uint32_t                    iu_line,
                                                   const char                 *ip_file,
+                                                  size_t                      iz_file_len,
                                                   const char                 *ip_function,
                                                   size_t                      iz_attrs,
                                                   const struct s_p8_attr_val *ip_attrs)
 {
-    return get_bench_writer<cp8_trc>().begin(ip_name, iu_line, ip_file, ip_function, iz_attrs, ip_attrs);
+    return get_bench_writer<cp8_trc>().begin(ip_name, iu_line, ip_file, iz_file_len, ip_function, iz_attrs, ip_attrs);
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -292,6 +297,7 @@ TEST_F(c_log_perf_baseline_test, DISABLED_send_hello_d_no_attrs)
                                             __FUNCTION__,
                                             0,
                                             nullptr,
+                                            sizeof("hello %d") - 1,
                                             "hello %d",
                                             static_cast<int>(iu_i));
                          },
@@ -333,6 +339,7 @@ TEST_F(c_log_perf_baseline_test, DISABLED_send_hello_d_3_attrs)
                                             __FUNCTION__,
                                             3,
                                             la_attrs,
+                                            sizeof("hello %d") - 1,
                                             "hello %d",
                                             static_cast<int>(iu_i));
                          },
@@ -350,14 +357,18 @@ using c_trc_perf_baseline_test = c_perf_baseline_test;
 TEST_F(c_trc_perf_baseline_test, DISABLED_begin_end_no_attrs)
 {
     s_bench_result lo_result;
-    run_batches<cp8_trc>(
-        []() {},
-        [](uint32_t)
-        {
-            bench_trc_end(
-                bench_trc_begin("perf_span", static_cast<uint32_t>(__LINE__), __FILE__, __FUNCTION__, 0, nullptr));
-        },
-        lo_result);
+    run_batches<cp8_trc>([]() {},
+                         [](uint32_t)
+                         {
+                             bench_trc_end(bench_trc_begin("perf_span",
+                                                           static_cast<uint32_t>(__LINE__),
+                                                           __FILE__,
+                                                           P8_FILE_LEN,
+                                                           __FUNCTION__,
+                                                           0,
+                                                           nullptr));
+                         },
+                         lo_result);
 
     report("begin_end_no_attrs", lo_result.mo_samples_ns);
     report_clean(lo_result);
@@ -383,15 +394,19 @@ TEST_F(c_trc_perf_baseline_test, DISABLED_begin_end_3_attrs)
     la_attrs[2].md_f64               = 3.14;
 
     s_bench_result lo_result;
-    run_batches<cp8_trc>(
-        []() {},
-        [&la_attrs](uint32_t iu_i)
-        {
-            la_attrs[1].mi_i64 = static_cast<int64_t>(iu_i);
-            bench_trc_end(
-                bench_trc_begin("perf_span", static_cast<uint32_t>(__LINE__), __FILE__, __FUNCTION__, 3, la_attrs));
-        },
-        lo_result);
+    run_batches<cp8_trc>([]() {},
+                         [&la_attrs](uint32_t iu_i)
+                         {
+                             la_attrs[1].mi_i64 = static_cast<int64_t>(iu_i);
+                             bench_trc_end(bench_trc_begin("perf_span",
+                                                           static_cast<uint32_t>(__LINE__),
+                                                           __FILE__,
+                                                           P8_FILE_LEN,
+                                                           __FUNCTION__,
+                                                           3,
+                                                           la_attrs));
+                         },
+                         lo_result);
 
     report("begin_end_3_attrs", lo_result.mo_samples_ns);
     report_clean(lo_result);

@@ -58,6 +58,7 @@ TEST_F(c_log_fragment_test, small_message_fits_in_buffer)
                             __FUNCTION__,
                             0,
                             nullptr,
+                            sizeof("hello %d") - 1,
                             "hello %d",
                             42));
 }
@@ -72,6 +73,7 @@ TEST_F(c_log_fragment_test, small_string_fits_in_buffer)
                             __FUNCTION__,
                             0,
                             nullptr,
+                            sizeof("msg: %s") - 1,
                             "msg: %s",
                             "short string"));
 }
@@ -95,6 +97,7 @@ TEST_F(c_log_fragment_test, large_string_fragments_across_buffers)
                             __FUNCTION__,
                             0,
                             nullptr,
+                            sizeof("data: %s") - 1,
                             "data: %s",
                             lo_large.c_str()));
 }
@@ -117,6 +120,7 @@ TEST_F(c_log_fragment_test, string_exactly_fills_buffer)
                             __FUNCTION__,
                             0,
                             nullptr,
+                            sizeof("%s") - 1,
                             "%s",
                             lo_exact.c_str()));
 }
@@ -142,6 +146,7 @@ TEST_F(c_log_fragment_test, multiple_large_strings)
                             __FUNCTION__,
                             0,
                             nullptr,
+                            sizeof("%s %s %s") - 1,
                             "%s %s %s",
                             lo_s1.c_str(),
                             lo_s2.c_str(),
@@ -165,6 +170,7 @@ TEST_F(c_log_fragment_test, fixed_args_with_large_string)
                             __FUNCTION__,
                             0,
                             nullptr,
+                            sizeof("%d %lld %f %s %d") - 1,
                             "%d %lld %f %s %d",
                             42,
                             static_cast<long long>(123456789LL),
@@ -204,6 +210,7 @@ TEST_F(c_log_fragment_test, discard_when_pool_exhausted)
                                     __FUNCTION__,
                                     0,
                                     nullptr,
+                                    sizeof("%s") - 1,
                                     "%s",
                                     lo_huge.c_str());
         });
@@ -232,6 +239,7 @@ TEST_F(c_log_fragment_test, consecutive_sends_after_fragment)
                             __FUNCTION__,
                             0,
                             nullptr,
+                            sizeof("big: %s") - 1,
                             "big: %s",
                             lo_large.c_str()));
 
@@ -243,6 +251,7 @@ TEST_F(c_log_fragment_test, consecutive_sends_after_fragment)
                             __FUNCTION__,
                             0,
                             nullptr,
+                            sizeof("small: %d") - 1,
                             "small: %d",
                             123));
 
@@ -254,6 +263,7 @@ TEST_F(c_log_fragment_test, consecutive_sends_after_fragment)
                             __FUNCTION__,
                             0,
                             nullptr,
+                            sizeof("another big: %s") - 1,
                             "another big: %s",
                             lo_large.c_str()));
 }
@@ -290,6 +300,7 @@ TEST_F(c_log_fragment_test, very_large_string_spans_many_buffers)
                                         __FUNCTION__,
                                         0,
                                         nullptr,
+                                        sizeof("payload: %s") - 1,
                                         "payload: %s",
                                         lo_huge.c_str());
 
@@ -301,6 +312,7 @@ TEST_F(c_log_fragment_test, very_large_string_spans_many_buffers)
                                         __FUNCTION__,
                                         0,
                                         nullptr,
+                                        sizeof("after huge: %d") - 1,
                                         "after huge: %d",
                                         42);
         });
@@ -344,6 +356,7 @@ TEST_F(c_log_fragment_test, descriptor_waits_for_a_buffer)
                                   __FUNCTION__,
                                   0,
                                   nullptr,
+                                  sizeof("%d") - 1,
                                   "%d",
                                   1);
             lb_done = true;

@@ -151,7 +151,13 @@ TEST_F(c_trc_perf_test, DISABLED_begin_end_no_attrs)
     run_batches(
         [](uint32_t)
         {
-            p8_trc_end(p8_trc_begin("perf_span", static_cast<uint32_t>(__LINE__), __FILE__, __FUNCTION__, 0, nullptr));
+            p8_trc_end(p8_trc_begin("perf_span",
+                                    static_cast<uint32_t>(__LINE__),
+                                    __FILE__,
+                                    P8_FILE_LEN,
+                                    __FUNCTION__,
+                                    0,
+                                    nullptr));
         },
         lo_samples);
 
@@ -181,8 +187,13 @@ TEST_F(c_trc_perf_test, DISABLED_begin_end_3_attrs)
         [&la_attrs](uint32_t iu_i)
         {
             la_attrs[1].mi_i64 = static_cast<int64_t>(iu_i);
-            p8_trc_end(
-                p8_trc_begin("perf_span", static_cast<uint32_t>(__LINE__), __FILE__, __FUNCTION__, 3, la_attrs));
+            p8_trc_end(p8_trc_begin("perf_span",
+                                    static_cast<uint32_t>(__LINE__),
+                                    __FILE__,
+                                    P8_FILE_LEN,
+                                    __FUNCTION__,
+                                    3,
+                                    la_attrs));
         },
         lo_samples);
 
@@ -238,6 +249,7 @@ s_emit_stats emit_from_threads(uint32_t iu_thread_count, uint32_t iu_iters_per_t
                     p8_trc_end(p8_trc_begin("perf_warmup",
                                             static_cast<uint32_t>(__LINE__),
                                             __FILE__,
+                                            P8_FILE_LEN,
                                             __FUNCTION__,
                                             0,
                                             nullptr));
@@ -251,6 +263,7 @@ s_emit_stats emit_from_threads(uint32_t iu_thread_count, uint32_t iu_iters_per_t
                     p8_trc_end(p8_trc_begin("perf_span",
                                             static_cast<uint32_t>(__LINE__),
                                             __FILE__,
+                                            P8_FILE_LEN,
                                             __FUNCTION__,
                                             0,
                                             nullptr));

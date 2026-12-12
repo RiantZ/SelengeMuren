@@ -351,20 +351,25 @@ cp8_log::cp8_log()
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+template <e_p8_log_site_key te_site_key>
 bool cp8_log::send(enum e_p8_level             ie_level,
                    p_p8_module                 ip_module,
                    uint64_t                    iu_trace_id,
                    uint32_t                    iu_line,
                    const char                 *ip_file,
+                   size_t                      iz_file_len,
                    const char                 *ip_function,
                    size_t                      iz_attrs,
                    const struct s_p8_attr_val *ip_attrs,
                    const char                 *ip_format,
+                   size_t                      iz_format_len,
                    va_list                     io_args)
 {
     s_p8_log_desc     *lp_desc          = nullptr;
     s_p8_log_item_dat *lp_hdr           = nullptr;
-    uint64_t           lu_hash          = 0;
+    uint64_t           lu_key           = 0;       // the call site in mo_site_map
+    const char        *lp_site_file     = nullptr; // file address checked on a hit, set for p8_log_sent only
+    uint64_t           lu_hash          = 0;       // the call site by text, the core's key
     uint8_t           *lp_dst           = nullptr;
     uint8_t           *lp_buf_end       = nullptr;
     size_t             lz_args_written  = 0;
@@ -402,23 +407,42 @@ bool cp8_log::send(enum e_p8_level             ie_level,
     }
 
     // before the writer lock: the core may wait for a service buffer, and the worker takes this lock before it
-    // recycles one; mo_desc_map is touched by this thread only
-    lu_hash    = P8_GET_LOG_HASH(ip_file, iu_line);
-
-    auto lo_it = mo_desc_map.find(lu_hash);
-    if(lo_it != mo_desc_map.end())
+    // recycles one; mo_site_map is touched by this thread only
+    if constexpr(e_p8_log_site_key::e_by_file_address == te_site_key)
     {
-        lp_desc = lo_it->second;
+        // the line in the top 16 bits: XXH3 of 1-3 bytes adds the seed linearly, short formats on near lines collide
+        lp_site_file = ip_file;
+        lu_key       = XXH3_64bits_withSeed(ip_format, iz_format_len, iu_line)
+                       ^ (reinterpret_cast<uintptr_t>(ip_file) ^ (static_cast<uint64_t>(iu_line) << 48));
     }
     else
     {
+        lu_key = get_log_site_hash(ip_file, iz_file_len, iu_line, ip_format, iz_format_len);
+    }
+
+    auto lo_it = mo_site_map.find(lu_key);
+    if(lo_it != mo_site_map.end() && lo_it->second.mp_file == lp_site_file && lo_it->second.mu_line == iu_line)
+    {
+        lp_desc = lo_it->second.mp_desc;
+    }
+    else
+    {
+        // the core keys descriptors by text, so one site reached by both log functions gets one descriptor
+        if constexpr(e_p8_log_site_key::e_by_file_address == te_site_key)
+        {
+            lu_hash = get_log_site_hash(ip_file, strlen(ip_file), iu_line, ip_format, iz_format_len);
+        }
+        else
+        {
+            lu_hash = lu_key;
+        }
         lp_desc = mp_core->resolve_log_desc(lu_hash, ip_file, iu_line, ip_function, ip_format);
         if(!lp_desc) [[unlikely]]
         {
             mu_dropped_logs.fetch_add(1, std::memory_order_relaxed);
             return false;
         }
-        mo_desc_map[lu_hash] = lp_desc;
+        mo_site_map[lu_key] = { lp_desc, lp_site_file, iu_line };
     }
 
     std::unique_lock<kit::c_spin_lock> lo_guard(mo_lock);
@@ -680,6 +704,20 @@ lbl_discard:
     return false;
 }
 
+// callers in other files (the perf baseline test) link to this instance
+template bool cp8_log::send<e_p8_log_site_key::e_by_file_address>(enum e_p8_level,
+                                                                  p_p8_module,
+                                                                  uint64_t,
+                                                                  uint32_t,
+                                                                  const char *,
+                                                                  size_t,
+                                                                  const char *,
+                                                                  size_t,
+                                                                  const struct s_p8_attr_val *,
+                                                                  const char *,
+                                                                  size_t,
+                                                                  va_list);
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // one writer per thread serves every log function
 static cp8_log &get_tls_log()
@@ -746,21 +784,25 @@ extern "C"
                      const char                 *ip_function,
                      size_t                      iz_attrs,
                      const struct s_p8_attr_val *ip_attrs,
+                     size_t                      iz_format_len,
                      const char                 *ip_format,
                      ...)
     {
         va_list lo_args;
         va_start(lo_args, ip_format);
-        bool lb_result = get_tls_log().send(ie_level,
-                                            ip_module,
-                                            iu_trace_id,
-                                            iu_line,
-                                            ip_file,
-                                            ip_function,
-                                            iz_attrs,
-                                            ip_attrs,
-                                            ip_format,
-                                            lo_args);
+        // the file is told apart by its address, its length is not read
+        bool lb_result = get_tls_log().send<e_p8_log_site_key::e_by_file_address>(ie_level,
+                                                                                  ip_module,
+                                                                                  iu_trace_id,
+                                                                                  iu_line,
+                                                                                  ip_file,
+                                                                                  0,
+                                                                                  ip_function,
+                                                                                  iz_attrs,
+                                                                                  ip_attrs,
+                                                                                  ip_format,
+                                                                                  iz_format_len,
+                                                                                  lo_args);
         va_end(lo_args);
         return lb_result;
     }
@@ -771,22 +813,26 @@ extern "C"
                          uint64_t                    iu_trace_id,
                          uint32_t                    iu_line,
                          const char                 *ip_file,
+                         size_t                      iz_file_len,
                          const char                 *ip_function,
                          size_t                      iz_attrs,
                          const struct s_p8_attr_val *ip_attrs,
                          const char                 *ip_format,
+                         size_t                      iz_format_len,
                          va_list                    *ip_va_list)
     {
-        return get_tls_log().send(ie_level,
-                                  ip_module,
-                                  iu_trace_id,
-                                  iu_line,
-                                  ip_file,
-                                  ip_function,
-                                  iz_attrs,
-                                  ip_attrs,
-                                  ip_format,
-                                  *ip_va_list);
+        return get_tls_log().send<e_p8_log_site_key::e_by_file_text>(ie_level,
+                                                                     ip_module,
+                                                                     iu_trace_id,
+                                                                     iu_line,
+                                                                     ip_file,
+                                                                     iz_file_len,
+                                                                     ip_function,
+                                                                     iz_attrs,
+                                                                     ip_attrs,
+                                                                     ip_format,
+                                                                     iz_format_len,
+                                                                     *ip_va_list);
     }
 
 } // extern "C"

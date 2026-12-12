@@ -162,6 +162,7 @@ TEST_F(c_log_perf_test, DISABLED_send_hello_d_no_attrs)
                         __FUNCTION__,
                         0,
                         nullptr,
+                        sizeof("hello %d") - 1,
                         "hello %d",
                         static_cast<int>(iu_i));
         },
@@ -201,6 +202,7 @@ TEST_F(c_log_perf_test, DISABLED_send_hello_d_3_attrs)
                         __FUNCTION__,
                         3,
                         la_attrs,
+                        sizeof("hello %d") - 1,
                         "hello %d",
                         static_cast<int>(iu_i));
         },
@@ -263,6 +265,7 @@ s_emit_stats emit_from_threads(uint32_t iu_thread_count, uint32_t iu_iters_per_t
                                 __FUNCTION__,
                                 0,
                                 nullptr,
+                                sizeof("perf warmup %u iter %u") - 1,
                                 "perf warmup %u iter %u",
                                 lu_t,
                                 lu_w);
@@ -281,6 +284,7 @@ s_emit_stats emit_from_threads(uint32_t iu_thread_count, uint32_t iu_iters_per_t
                                 __FUNCTION__,
                                 0,
                                 nullptr,
+                                sizeof("perf thread %u iter %u") - 1,
                                 "perf thread %u iter %u",
                                 lu_t,
                                 lu_i);

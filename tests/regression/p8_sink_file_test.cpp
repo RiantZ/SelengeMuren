@@ -504,6 +504,7 @@ TEST_F(c_p8_sink_file_test, worker_batches_keep_the_timestamp_promise)
                                 __FUNCTION__,
                                 0,
                                 nullptr,
+                                sizeof("t%u r%u") - 1,
                                 "t%u r%u",
                                 lu_t,
                                 lu_i);

@@ -7,34 +7,48 @@
 
 TEST(c_p8_xxh_test, hash_produces_nonzero)
 {
-    XXH64_hash_t lu_hash = P8_GET_LOG_HASH("hello", 42);
+    XXH64_hash_t lu_hash = get_trc_site_hash("hello", 5, 42);
     EXPECT_NE(lu_hash, 0u);
 }
 
 TEST(c_p8_xxh_test, hash_is_deterministic)
 {
-    XXH64_hash_t lu_hash1 = P8_GET_LOG_HASH("hello", 42);
-    XXH64_hash_t lu_hash2 = P8_GET_LOG_HASH("hello", 42);
+    XXH64_hash_t lu_hash1 = get_trc_site_hash("hello", 5, 42);
+    XXH64_hash_t lu_hash2 = get_trc_site_hash("hello", 5, 42);
     EXPECT_EQ(lu_hash1, lu_hash2);
 }
 
 TEST(c_p8_xxh_test, different_string_different_hash)
 {
-    XXH64_hash_t lu_hash1 = P8_GET_LOG_HASH("hello", 42);
-    XXH64_hash_t lu_hash2 = P8_GET_LOG_HASH("world", 42);
+    XXH64_hash_t lu_hash1 = get_trc_site_hash("hello", 5, 42);
+    XXH64_hash_t lu_hash2 = get_trc_site_hash("world", 5, 42);
     EXPECT_NE(lu_hash1, lu_hash2);
 }
 
 TEST(c_p8_xxh_test, different_int_different_hash)
 {
-    XXH64_hash_t lu_hash1 = P8_GET_LOG_HASH("hello", 1);
-    XXH64_hash_t lu_hash2 = P8_GET_LOG_HASH("hello", 2);
+    XXH64_hash_t lu_hash1 = get_trc_site_hash("hello", 5, 1);
+    XXH64_hash_t lu_hash2 = get_trc_site_hash("hello", 5, 2);
     EXPECT_NE(lu_hash1, lu_hash2);
 }
 
 TEST(c_p8_xxh_test, empty_string_ok)
 {
-    XXH64_hash_t lu_hash = P8_GET_LOG_HASH("", 0);
+    XXH64_hash_t lu_hash = get_trc_site_hash("", 0, 0);
+    EXPECT_NE(lu_hash, 0u);
+}
+
+TEST(c_p8_xxh_test, log_site_hash_differs_by_format)
+{
+    XXH64_hash_t lu_hash1 = get_log_site_hash("a.cpp", 5, 42, "x=%d", 4);
+    XXH64_hash_t lu_hash2 = get_log_site_hash("a.cpp", 5, 42, "y=%d", 4);
+    EXPECT_NE(lu_hash1, lu_hash2);
+}
+
+// the file part is rotated, so the same text as file and format does not cancel out to 0
+TEST(c_p8_xxh_test, log_site_hash_same_file_and_format_text)
+{
+    XXH64_hash_t lu_hash = get_log_site_hash("same", 4, 42, "same", 4);
     EXPECT_NE(lu_hash, 0u);
 }
 
@@ -52,7 +66,7 @@ TEST(c_p8_xxh_test, DISABLED_benchmark_128b)
 
     for(uint32_t lu_i = 0; lu_i < lu_iterations; ++lu_i)
     {
-        lu_hash = P8_GET_LOG_HASH(lp_str, 7);
+        lu_hash = get_trc_site_hash(lp_str, lz_str_len, 7);
     }
 
     auto   lo_elapsed = std::chrono::high_resolution_clock::now() - lo_start;
