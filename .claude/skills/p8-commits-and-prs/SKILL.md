@@ -13,9 +13,15 @@ clear to a person first of all, so keep them short, dense and precise.
 
 ## What to write
 
-- Describe **what** was done: the functional change.
-- **How** it was done matters less. Put it in the description only when it matters a lot to the reviewer, for
-  example in a defect fix.
+- The subject says **what changed for the user of the library and why**: behavior, performance, API, a fixed
+  defect. Write it from the outside, as a reviewer or a user would notice it.
+- **How** it was done (data structures, algorithms, what moved where) matters less. Put it in the body only when
+  the reviewer needs it, for example in a defect fix.
+- Check before every commit and PR: a subject that names an internal data structure, function or algorithm says
+  how. Rewrite it as the effect.
+  - how: `perf(traces): keep open spans in an array, deeper ones in a list`
+  - what: `perf(traces): speed up span begin and end`
+- A PR title describes the whole PR. Do not copy a commit subject into it without this check.
 
 ## Format
 
