@@ -3,6 +3,7 @@
 #include "p8_core.hpp"
 #include "p8_hash.hpp"
 #include "p8_protocol.h"
+#include "p8_trc.hpp"
 
 #include <gtest/gtest.h>
 
@@ -52,6 +53,21 @@ uint64_t begin_at(const char *ip_name, uint32_t iu_line)
 uint64_t begin_async_at(uint64_t iu_parent_id, const char *ip_name, uint32_t iu_line)
 {
     return p8_trc_begin_async(iu_parent_id, ip_name, iu_line, gp_file, strlen(gp_file), gp_func, 0, nullptr);
+}
+
+// more nested spans than the writer's array holds, so the deepest go to its list
+constexpr size_t gz_deep_spans = P8_TRC_OPEN_SPANS_IN_ARRAY + 6;
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+// iz_count spans, each opened inside the one before it; their IDs in open order
+std::vector<uint64_t> begin_nested(size_t iz_count)
+{
+    std::vector<uint64_t> lo_ids;
+    for(size_t lz_i = 0; lz_i < iz_count; ++lz_i)
+    {
+        lo_ids.push_back(begin_at("deep", 20));
+    }
+    return lo_ids;
 }
 
 struct s_trc_rec
@@ -575,6 +591,97 @@ TEST_F(c_trc_content_test, end_of_sync_span_of_another_thread_keeps_stack)
     EXPECT_EQ(parent_of(lo_parsed.mo_recs, lu_c), lu_b);
     EXPECT_NE(find_end(lo_parsed.mo_recs, lu_old), nullptr);
     EXPECT_NE(find_end(lo_parsed.mo_recs, lu_new), nullptr);
+}
+
+TEST_F(c_trc_content_test, spans_past_the_array_take_the_innermost_open_span_as_parent)
+{
+    std::vector<uint64_t> lo_ids;
+    uint64_t              lu_after = 0;
+    run_in_thread(
+        [&]()
+        {
+            lo_ids = begin_nested(gz_deep_spans);
+            for(size_t lz_i = lo_ids.size(); lz_i > 0; --lz_i)
+            {
+                p8_trc_end(lo_ids[lz_i - 1]);
+            }
+            lu_after = begin_at("after", 12);
+            p8_trc_end(lu_after);
+        });
+    ASSERT_EQ(lo_ids.size(), gz_deep_spans);
+
+    auto lo_parsed = parse_captured_traces();
+    EXPECT_EQ(parent_of(lo_parsed.mo_recs, lo_ids[0]), 0u);
+    for(size_t lz_i = 1; lz_i < lo_ids.size(); ++lz_i)
+    {
+        EXPECT_EQ(parent_of(lo_parsed.mo_recs, lo_ids[lz_i]), lo_ids[lz_i - 1]) << "span " << lz_i;
+    }
+    EXPECT_EQ(parent_of(lo_parsed.mo_recs, lu_after), 0u);
+}
+
+TEST_F(c_trc_content_test, end_of_span_in_the_array_closes_the_spans_past_it)
+{
+    std::vector<uint64_t> lo_ids;
+    std::vector<uint64_t> lo_again;
+    uint64_t              lu_after = 0;
+    run_in_thread(
+        [&]()
+        {
+            lo_ids = begin_nested(gz_deep_spans);
+            p8_trc_end(lo_ids[9]); // the spans inside it, in the array and in the list, missed their end
+            lu_after = begin_at("after", 12);
+            p8_trc_end(lu_after);
+            lo_again = begin_nested(gz_deep_spans);
+        });
+    ASSERT_EQ(lo_ids.size(), gz_deep_spans);
+    ASSERT_EQ(lo_again.size(), gz_deep_spans);
+
+    auto lo_parsed = parse_captured_traces();
+    EXPECT_EQ(parent_of(lo_parsed.mo_recs, lu_after), lo_ids[8]);
+    EXPECT_EQ(parent_of(lo_parsed.mo_recs, lo_again[0]), lo_ids[8]);
+    for(size_t lz_i = 1; lz_i < lo_again.size(); ++lz_i)
+    {
+        EXPECT_EQ(parent_of(lo_parsed.mo_recs, lo_again[lz_i]), lo_again[lz_i - 1]) << "span " << lz_i;
+    }
+}
+
+TEST_F(c_trc_content_test, end_of_span_past_the_array_closes_the_spans_inside_it)
+{
+    std::vector<uint64_t> lo_ids;
+    uint64_t              lu_after = 0;
+    run_in_thread(
+        [&]()
+        {
+            lo_ids = begin_nested(gz_deep_spans);
+            p8_trc_end(lo_ids[P8_TRC_OPEN_SPANS_IN_ARRAY + 2]); // a span in the list
+            lu_after = begin_at("after", 12);
+            p8_trc_end(lu_after);
+        });
+    ASSERT_EQ(lo_ids.size(), gz_deep_spans);
+
+    auto lo_parsed = parse_captured_traces();
+    EXPECT_EQ(parent_of(lo_parsed.mo_recs, lu_after), lo_ids[P8_TRC_OPEN_SPANS_IN_ARRAY + 1]);
+}
+
+TEST_F(c_trc_content_test, end_of_span_not_open_on_this_thread_keeps_a_stack_past_the_array)
+{
+    std::vector<uint64_t> lo_ids;
+    uint64_t              lu_other = 0;
+    uint64_t              lu_after = 0;
+    run_in_thread([&]() { lu_other = begin_at("other", 9); }); // left open on another thread
+    run_in_thread(
+        [&]()
+        {
+            lo_ids = begin_nested(gz_deep_spans);
+            p8_trc_end(lu_other);
+            lu_after = begin_at("after", 12);
+            p8_trc_end(lu_after);
+        });
+    ASSERT_EQ(lo_ids.size(), gz_deep_spans);
+
+    auto lo_parsed = parse_captured_traces();
+    EXPECT_EQ(parent_of(lo_parsed.mo_recs, lu_after), lo_ids.back());
+    EXPECT_NE(find_end(lo_parsed.mo_recs, lu_other), nullptr);
 }
 
 TEST_F(c_trc_content_test, async_span_takes_given_parent_and_stays_off_stack)
