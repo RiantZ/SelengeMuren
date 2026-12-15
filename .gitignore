@@ -7,3 +7,5 @@ scripts/code_format.py
 .claude/settings.local.json
 compile_commands.json
 .cache
+api/shell/python/_build/**
+api/shell/python/p8/**

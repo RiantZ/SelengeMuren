@@ -21,20 +21,45 @@ uint64_t cp8_trc::begin(const char                 *ip_name,
                         size_t                      iz_attrs,
                         const struct s_p8_attr_val *ip_attrs)
 {
-    uint64_t lu_parent_id = mo_open_spans.size() ? mo_open_spans.back() : P8_NO_PARENT_SPAN;
-    uint64_t lu_span_id   = write_begin(P8_TRC_ITEM_BEGIN,
-                                        lu_parent_id,
-                                        ip_name,
-                                        iu_line,
-                                        ip_file,
-                                        iz_file_len,
-                                        ip_function,
-                                        iz_attrs,
-                                        ip_attrs);
+    uint64_t lu_parent_id = P8_NO_PARENT_SPAN;
+    uint64_t lu_span_id   = P8_INVALID_SPAN;
+
+    if(mz_open_count < P8_TRC_OPEN_SPANS_IN_ARRAY) [[likely]]
+    {
+        if(0 != mz_open_count)
+        {
+            lu_parent_id = ma_open_spans[mz_open_count - 1];
+        }
+    }
+    else if(0 != mo_deeper_spans.size())
+    {
+        lu_parent_id = mo_deeper_spans.back();
+    }
+    else
+    {
+        lu_parent_id = ma_open_spans[P8_TRC_OPEN_SPANS_IN_ARRAY - 1];
+    }
+
+    lu_span_id = write_begin(P8_TRC_ITEM_BEGIN,
+                             lu_parent_id,
+                             ip_name,
+                             iu_line,
+                             ip_file,
+                             iz_file_len,
+                             ip_function,
+                             iz_attrs,
+                             ip_attrs);
 
     if(P8_INVALID_SPAN != lu_span_id) [[likely]]
     {
-        mo_open_spans.push_last(lu_span_id);
+        if(mz_open_count < P8_TRC_OPEN_SPANS_IN_ARRAY) [[likely]]
+        {
+            ma_open_spans[mz_open_count++] = lu_span_id;
+        }
+        else
+        {
+            mo_deeper_spans.push_last(lu_span_id);
+        }
     }
 
     return lu_span_id;
@@ -80,33 +105,41 @@ void cp8_trc::end(uint64_t iu_span_id)
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void cp8_trc::pop_span(uint64_t iu_span_id)
 {
-    size_t lz_depth = 1;
-    auto   lo_it    = mo_open_spans.end();
+    const size_t lz_deeper = mo_deeper_spans.size();
+    auto         lo_it     = mo_deeper_spans.end();
 
-    if(0 == mo_open_spans.size())
+    if(mz_open_count < P8_TRC_OPEN_SPANS_IN_ARRAY && 0 != mz_open_count
+       && ma_open_spans[mz_open_count - 1] == iu_span_id) [[likely]]
     {
-        return;
-    }
-
-    if(mo_open_spans.back() == iu_span_id) [[likely]]
-    {
-        mo_open_spans.pull_last();
+        --mz_open_count;
         return;
     }
 
     // spans opened inside this one missed their end and close with it; a span of another thread is not found
     // and leaves the stack as it is
-    --lo_it;
-    while(lz_depth < mo_open_spans.size())
+    for(size_t lz_depth = 1; lz_depth <= lz_deeper; ++lz_depth)
     {
         --lo_it;
-        ++lz_depth;
         if(*lo_it == iu_span_id)
         {
             for(; lz_depth > 0; --lz_depth)
             {
-                mo_open_spans.pull_last();
+                mo_deeper_spans.pull_last();
             }
+            return;
+        }
+    }
+
+    for(size_t lz_count = mz_open_count; lz_count > 0; --lz_count)
+    {
+        if(ma_open_spans[lz_count - 1] == iu_span_id)
+        {
+            // every span in the list is inside this one
+            if(0 != lz_deeper)
+            {
+                mo_deeper_spans.clear();
+            }
+            mz_open_count = lz_count - 1;
             return;
         }
     }

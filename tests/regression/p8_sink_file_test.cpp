@@ -476,12 +476,13 @@ TEST_F(c_p8_sink_file_test, worker_batches_keep_the_timestamp_promise)
 {
     static constexpr uint32_t lu_threads    = 4;
     static constexpr uint32_t lu_records    = 2000;
+    static constexpr size_t   lz_pool_bytes = 64 * 1024;
 
-    // a small pool, so the writers force many batches
+    // the records take more than the pool holds, so the writers wait for the worker and it writes several batches
     nlohmann::json lo_json                  = make_config(mo_tmp_dir);
     lo_json[P8_CFG_KEY_SINK]                = P8_CFG_VAL_SINK_FILE_BIN;
-    lo_json[P8_CFG_KEY_MAX_MEMORY_SIZE]     = "256KB";
-    lo_json[P8_CFG_KEY_INITIAL_MEMORY_SIZE] = "256KB";
+    lo_json[P8_CFG_KEY_MAX_MEMORY_SIZE]     = std::to_string(lz_pool_bytes);
+    lo_json[P8_CFG_KEY_INITIAL_MEMORY_SIZE] = std::to_string(lz_pool_bytes);
     const std::string ls_json               = lo_json.dump();
 
     struct s_p8_config lo_config            = {};
@@ -519,6 +520,8 @@ TEST_F(c_p8_sink_file_test, worker_batches_keep_the_timestamp_promise)
 
     const auto lo_content = read_file_bytes(find_file_with_ext(mo_tmp_dir, ".p8dat"));
     ASSERT_GT(lo_content.size(), sizeof(s_p8_hdr));
+    // more data than the pool holds: the writers had to wait for the worker's batches
+    ASSERT_GT(lo_content.size(), lz_pool_bytes);
 
     size_t   lz_off     = sizeof(s_p8_hdr);
     size_t   lz_batches = 0;
